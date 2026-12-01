@@ -14,6 +14,8 @@ Crisp.dmg
 .superpowers/
 Crisp-bin
 crispctl-bin
+# make publish's destination folder (scripts/publish-local.sh), local to this Mac
+.publish-dir
 
 # Working/internal docs kept local-only (research, release-note drafts)
 docs/research/

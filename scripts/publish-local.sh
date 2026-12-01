@@ -6,17 +6,22 @@
 #   Crisp-v<version>.dmg and Crisp-v<version>-source.zip
 # The version is MARKETING_VERSION in project.yml.
 #
+# The folder comes from CRISP_PUBLISH_DIR, or else from the first line of .publish-dir at the repo
+# root. That file is gitignored, so the folder's path stays on this Mac.
+#
 # Usage: scripts/publish-local.sh            (or: make publish)
 #        CRISP_PUBLISH_DIR=/other/folder scripts/publish-local.sh
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ROOT"
-DEST="${CRISP_PUBLISH_DIR:-/Volumes/Everything/Amine/Misc (random files)/! Amazing Software (A LOT INSIDE) !/! Mac Software/Crisp - Open Source BetterDisplay}"
+DEST="${CRISP_PUBLISH_DIR:-}"
+if [ -z "$DEST" ] && [ -f .publish-dir ]; then DEST=$(head -1 .publish-dir); fi
+[ -n "$DEST" ] || { echo "error: no publish folder: set CRISP_PUBLISH_DIR or put its path in .publish-dir" >&2; exit 1; }
 VERSION=$(grep -E '^[[:space:]]*MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
 NAME="Crisp-v$VERSION"
 
-[ -d "$DEST" ] || { echo "error: $DEST is not there (is the NAS mounted?)" >&2; exit 1; }
+[ -d "$DEST" ] || { echo "error: $DEST is not there (is the drive mounted?)" >&2; exit 1; }
 
 echo "==> Building ${NAME}…"
 ./scripts/release.sh "v$VERSION"
