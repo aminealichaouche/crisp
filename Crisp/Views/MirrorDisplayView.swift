@@ -164,9 +164,8 @@ struct DisplaySettingsRow: View {
         .onHover { isHovered = $0 }
         .contentShape(Rectangle())
         .onTapGesture {
-            guard PanelOpenGuard.allowsActivation,
-                  let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings") else { return }
-            NSWorkspace.shared.open(url)
+            guard PanelOpenGuard.allowsActivation else { return }
+            SystemSettingsLink.openDisplays()
         }
         .accessibilityAddTraits(.isButton)
     }

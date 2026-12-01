@@ -113,8 +113,18 @@ struct ImageBodyBlock: View {
     @ObservedObject var state: PanelSectionState
 
     var body: some View {
-        ImageAdjustmentView(display: display, isExpanded: state.imageOpenIDs.contains(display.displayID))
-            .padding(.leading, 8)
+        let id = display.displayID
+        ImageAdjustmentView(display: display, isExpanded: state.imageOpenIDs.contains(id),
+                            isUnlocked: state.imageUnlockedIDs.contains(id)) {
+            withAnimation(.easeOut(duration: 0.15)) {
+                if state.imageUnlockedIDs.contains(id) {
+                    state.imageUnlockedIDs.remove(id)
+                } else {
+                    state.imageUnlockedIDs.insert(id)
+                }
+            }
+        }
+        .padding(.leading, 8)
     }
 }
 

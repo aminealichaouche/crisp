@@ -84,11 +84,7 @@ struct AdvancedGeneralTab: View {
                 if colorTableMethod && builtinAutoBrightnessOff {
                     CenteredRow(title: "Automatically Adjust Brightness Is Off",
                                 detail: Text("Until it is on, Extra Brightness uses the screen overlay, which goes away in App Exposé: without it, macOS adds no light past white through the color table")) {
-                        Button("Open Displays…") {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings") {
-                                NSWorkspace.shared.open(url)
-                            }
-                        }
+                        Button("Open Displays…") { SystemSettingsLink.openDisplays() }
                     }
                 }
                 if showsAutoBrightness {

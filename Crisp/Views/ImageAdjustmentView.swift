@@ -8,6 +8,11 @@ struct ImageAdjustmentView: View {
     /// collapsed (a curtain, not an `if`), so the apply side effect keys off
     /// this instead of onAppear/onDisappear, which fire for every display.
     let isExpanded: Bool
+    /// Locked (the default each time the menu opens): the sliders and buttons are greyed out
+    /// until the lock button at the end of the button row is clicked. PanelSectionState holds
+    /// it and empties it on every panel close.
+    let isUnlocked: Bool
+    let onToggleLock: () -> Void
 
     // MARK: - Local adjustment state (mirrors GammaAdjustment)
     @State private var contrast: Double           // -100 … +100
@@ -26,9 +31,11 @@ struct ImageAdjustmentView: View {
 
     // Seed @State from saved gamma state at init, not onAppear: mutating @State
     // there hitched the section's open animation mid-spring.
-    init(display: DisplayInfo, isExpanded: Bool) {
+    init(display: DisplayInfo, isExpanded: Bool, isUnlocked: Bool, onToggleLock: @escaping () -> Void) {
         _display = ObservedObject(wrappedValue: display)
         self.isExpanded = isExpanded
+        self.isUnlocked = isUnlocked
+        self.onToggleLock = onToggleLock
         let saved = GammaService.shared.loadSavedState(for: display)
         _contrast = State(initialValue: saved?.contrast ?? 0)
         _gammaVal = State(initialValue: saved?.gammaVal ?? 0)
@@ -77,45 +84,53 @@ struct ImageAdjustmentView: View {
                 .padding(.horizontal, 12)
                 .padding(.vertical, 2)
 
-            // MARK: HDR warning
+            // MARK: Lock hint, then the HDR warning once unlocked
             HStack(spacing: 5) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundColor(.yellow)
+                Image(systemName: isUnlocked ? "exclamationmark.triangle.fill" : "lock.fill")
+                    .foregroundColor(isUnlocked ? .yellow : .secondary)
                     .font(.caption)
-                Text("Adjustments may affect HDR content!")
+                (isUnlocked ? Text("Adjustments may affect HDR content!")
+                            : Text("Unlock this menu first: click the lock below to make changes"))
                     .font(.caption)
                     .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 5)
 
             // MARK: Action buttons
             HStack(spacing: 8) {
-                actionButton(
-                    title: "Invert Colors",
-                    systemImage: "circle.lefthalf.filled",
-                    isActive: isInverted
-                ) {
-                    isInverted.toggle()
-                    commitAdjustment()
-                }
+                Group {
+                    actionButton(
+                        title: "Invert Colors",
+                        systemImage: "circle.lefthalf.filled",
+                        isActive: isInverted
+                    ) {
+                        isInverted.toggle()
+                        commitAdjustment()
+                    }
 
-                actionButton(
-                    title: isPaused ? "Resume Adjustments" : "Pause Adjustments",
-                    systemImage: isPaused ? "play.circle" : "pause.circle",
-                    isActive: isPaused
-                ) {
-                    isPaused.toggle()
-                    commitAdjustment()
-                }
+                    actionButton(
+                        title: isPaused ? "Resume Adjustments" : "Pause Adjustments",
+                        systemImage: isPaused ? "play.circle" : "pause.circle",
+                        isActive: isPaused
+                    ) {
+                        isPaused.toggle()
+                        commitAdjustment()
+                    }
 
-                actionButton(
-                    title: "Reset All",
-                    systemImage: "arrow.counterclockwise",
-                    isActive: false
-                ) {
-                    resetAll()
+                    actionButton(
+                        title: "Reset All",
+                        systemImage: "arrow.counterclockwise",
+                        isActive: false
+                    ) {
+                        resetAll()
+                    }
                 }
+                .lockedLook(!isUnlocked)
+
+                Spacer(minLength: 0)
+                lockButton
             }
             .padding(.horizontal, 12)
             .padding(.bottom, 8)
@@ -140,6 +155,26 @@ struct ImageAdjustmentView: View {
         accent: Color = .blue
     ) -> some View {
         AdjustRow(icon: icon, label: label, value: value, accent: accent, commitAction: commitAdjustment)
+            .lockedLook(!isUnlocked)
+    }
+
+    // MARK: - Lock
+
+    /// Last in the button row: a closed lock while locked, an open blue one while unlocked.
+    private var lockButton: some View {
+        Button(action: onToggleLock) {
+            Image(systemName: isUnlocked ? "lock.open.fill" : "lock.fill")
+                .font(.caption)
+                .frame(width: 26, height: 24)
+                .background(isUnlocked ? Color.blue.opacity(0.15) : Color.secondary.opacity(0.08))
+                .foregroundColor(isUnlocked ? .blue : .primary)
+                .cornerRadius(5)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(isUnlocked ? Text("Lock Image Adjustment")
+                         : Text("Unlock to change Image Adjustment. It locks again when the menu closes"))
+        .accessibilityLabel(isUnlocked ? Text("Lock Image Adjustment") : Text("Unlock Image Adjustment"))
     }
 
     // MARK: - Quantization row
@@ -172,6 +207,7 @@ struct ImageAdjustmentView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 2)
+        .lockedLook(!isUnlocked)
     }
 
     // MARK: - Action button builder
@@ -229,6 +265,13 @@ struct ImageAdjustmentView: View {
     private func resetAll() {
         show(GammaAdjustment())
         commitAdjustment()
+    }
+}
+
+private extension View {
+    /// Greyed out and not clickable while Image Adjustment is locked.
+    func lockedLook(_ locked: Bool) -> some View {
+        disabled(locked).opacity(locked ? 0.45 : 1)
     }
 }
 

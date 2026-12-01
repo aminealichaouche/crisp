@@ -24,9 +24,13 @@ final class PanelSectionState: ObservableObject {
     @Published var imageOpenIDs: Set<CGDirectDisplayID> = []
     @Published var inputOpenIDs: Set<CGDirectDisplayID> = []
     @Published var mirrorOpenIDs: Set<CGDirectDisplayID> = []
+    /// Image Adjustment sections unlocked with their lock button. Emptied on every panel close
+    /// (AppDelegate.closePanel), so the sliders are locked each time the menu opens.
+    @Published var imageUnlockedIDs: Set<CGDirectDisplayID> = []
 
     /// Drop state for displays that disappeared (disconnect, reconfiguration).
     func retainDisplays(_ valid: Set<CGDirectDisplayID>) {
+        imageUnlockedIDs.formIntersection(valid)
         expandedDisplayIDs.formIntersection(valid)
         resolutionOpenIDs.formIntersection(valid)
         allResolutionsOpenIDs.formIntersection(valid)
@@ -36,6 +40,24 @@ final class PanelSectionState: ObservableObject {
         imageOpenIDs.formIntersection(valid)
         inputOpenIDs.formIntersection(valid)
         mirrorOpenIDs.formIntersection(valid)
+    }
+
+    /// Fold All (FoldAllButton): every display section, every dropdown inside them, and the
+    /// Settings and Tools sections. Expand All opens only the display sections.
+    func foldAll() {
+        expandedDisplayIDs = []
+        resolutionOpenIDs = []
+        allResolutionsOpenIDs = []
+        refreshOpenIDs = []
+        rotationOpenIDs = []
+        profileOpenIDs = []
+        imageOpenIDs = []
+        inputOpenIDs = []
+        mirrorOpenIDs = []
+        showSettings = false
+        showTools = false
+        showVirtualDisplays = false
+        showArrangement = false
     }
 
     /// Binding into one of the per-display sets, for ExpandableRow chevrons.
@@ -111,6 +133,7 @@ struct DisplayHeaderBlock: View {
                 display: display,
                 isExpanded: state.expandedDisplayIDs.contains(display.displayID),
                 showsAppName: isFirst,
+                foldAllState: isFirst ? state : nil,
                 onToggleExpand: {
                     withAnimation(.panelResize) {
                         if state.expandedDisplayIDs.contains(display.displayID) {

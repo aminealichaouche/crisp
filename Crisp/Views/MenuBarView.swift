@@ -499,6 +499,8 @@ struct DisplayRowView: View {
     let isExpanded: Bool
     /// The first display row reads "Crisp · <display>": the panel's title, on the same line.
     var showsAppName = false
+    /// Set on the first row only: it ends with the Expand All / Fold All button (FoldAllButton).
+    var foldAllState: PanelSectionState?
     let onToggleExpand: () -> Void
 
     /// Same rule as the Disconnect row: never offered for the last viewable screen.
@@ -535,9 +537,12 @@ struct DisplayRowView: View {
                 }
             }
             Spacer()
+            // Hold the space; the live controls are the overlay below.
             if showsSwitch {
-                // Holds the space; the live switch is the overlay below.
                 connectionSwitch.hidden()
+            }
+            if let foldAllState {
+                FoldAllButton(state: foldAllState).hidden()
             }
             // No chevron: the lip at the bottom of the section opens it.
         }
@@ -554,9 +559,7 @@ struct DisplayRowView: View {
         .onHover { isHovered = $0 }
         .contextMenu {
             Button {
-                if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings") {
-                    NSWorkspace.shared.open(url)
-                }
+                SystemSettingsLink.openDisplays()
             } label: {
                 Label("Open in System Settings", systemImage: "display")
             }
@@ -573,9 +576,14 @@ struct DisplayRowView: View {
         .accessibilityLabel(Text(verbatim: String(localized: "Display: \(display.name)") + "\(display.isMain ? NSLocalizedString(", main display", comment: "") : "")\(isExpanded ? NSLocalizedString(", expanded", comment: "") : NSLocalizedString(", collapsed", comment: ""))"))
         .accessibilityHint("Click to expand the control panel")
         .accessibilityAddTraits(.isButton)
-        // Laid over the row so the row's tap and VoiceOver label do not reach the switch.
+        // Laid over the row so the row's tap and VoiceOver label do not reach the switch or
+        // the fold button.
         .overlay(alignment: .trailing) {
-            if showsSwitch { connectionSwitch.padding(.trailing, 14) }
+            HStack {
+                if showsSwitch { connectionSwitch }
+                if let foldAllState { FoldAllButton(state: foldAllState) }
+            }
+            .padding(.trailing, foldAllState == nil ? 14 : 10)
         }
     }
 

@@ -829,6 +829,48 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         canvas.snapToTargets()
     }
 
+    private var slideTimer: Timer?
+    private var slideFrom: CGFloat = 0
+    private var slideTo: CGFloat = 0
+    private var slideStart: CFTimeInterval = 0
+    private var slideDuration: Double = 0
+    private var slideEaseIn = false
+
+    /// Slides the panel's lift above its anchor (PanelCanvas.windowSlideOffset) to `target`,
+    /// ease-out (opening) or ease-in (closing), from wherever it is now, so a reopen during
+    /// the close picks the slide up where it is.
+    private func slideWindow(to target: CGFloat, duration: Double, easeIn: Bool = false) {
+        slideTimer?.invalidate()
+        slideTimer = nil
+        guard duration > 0, canvas.windowSlideOffset != target else {
+            canvas.windowSlideOffset = target
+            return
+        }
+        slideFrom = canvas.windowSlideOffset
+        slideTo = target
+        slideStart = CACurrentMediaTime()
+        slideDuration = duration
+        slideEaseIn = easeIn
+        let timer = Timer(timeInterval: 1.0 / 120, repeats: true) { [weak self] timer in
+            // As with the key service's timers, the timer stays out of the main-actor block.
+            guard let self else { timer.invalidate(); return }
+            // Scheduled on the main run loop, so it fires there.
+            let done = MainActor.assumeIsolated { self.stepSlide() }
+            if done { timer.invalidate() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        slideTimer = timer
+    }
+
+    /// One slide frame; true once it has arrived.
+    private func stepSlide() -> Bool {
+        let t = min(1, (CACurrentMediaTime() - slideStart) / slideDuration)
+        let eased = slideEaseIn ? t * t * t : 1 - pow(1 - t, 3)
+        canvas.windowSlideOffset = slideFrom + (slideTo - slideFrom) * eased
+        if t >= 1 { slideTimer = nil }
+        return t >= 1
+    }
+
     private func showPanel() {
         // Content stays alive across opens (warm is a no-op after the first
         // call) so nothing mounts or animates in at open time; per-open state
@@ -865,15 +907,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // Only the origin moves, never the size (the static-window rule above). A panel
         // still fading out is picked up where it is instead of restarting.
         hasShownOnce = true
-        let target = p.frame.origin
-        if p.alphaValue == 0 && !Self.reduceMotion {
-            p.setFrameOrigin(NSPoint(x: target.x, y: target.y + Self.panelSlideDistance))
+        // The slide runs through the canvas's lift (slideWindow), never an origin animation:
+        // that aimed at the spot computed now, and a height change during the fade (the
+        // refresh above) left the panel too high until the next click re-anchored it.
+        if Self.reduceMotion {
+            slideWindow(to: 0, duration: 0)
+        } else {
+            if p.alphaValue == 0 { canvas.windowSlideOffset = Self.panelSlideDistance }
+            slideWindow(to: 0, duration: 0.18)
         }
         NSAnimationContext.runAnimationGroup { ctx in
             ctx.duration = 0.18
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             p.animator().alphaValue = 1
-            p.animator().setFrameOrigin(target)
         }
         p.orderFrontRegardless()
         p.makeKey()
@@ -949,6 +995,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func closePanel() {
         guard let p = panel, isPanelShown else { return }
         isPanelShown = false
+        // Every close locks Image Adjustment again, even if the panel reopens mid-fade.
+        sectionState.imageUnlockedIDs.removeAll()
         endStatusItemSession()
         BrightnessHUDService.shared.suppressed = false
         // The banner may be up, and it holds the same light.
@@ -960,13 +1008,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // order out (see isPanelShown comment). showPanel repositions it on the next open.
         // Click-through is immediate.
         p.ignoresMouseEvents = true
+        if !Self.reduceMotion { slideWindow(to: Self.panelSlideDistance, duration: 0.12, easeIn: true) }
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.12
             ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             p.animator().alphaValue = 0
-            if !Self.reduceMotion {
-                p.animator().setFrameOrigin(NSPoint(x: p.frame.minX, y: p.frame.minY + Self.panelSlideDistance))
-            }
         }, completionHandler: { [weak self] in
             // Hidden now: tell the content to collapse its tool/nav sections so the
             // next open is fresh. Skip if the panel was reopened during the fade.

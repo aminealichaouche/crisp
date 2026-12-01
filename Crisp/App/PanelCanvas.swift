@@ -244,6 +244,14 @@ final class PanelCanvas {
     /// Screen-space anchor of the pinned top edge, set by positionPanel.
     private var anchorTopY: CGFloat = 0
     private var anchorX: CGFloat = 0
+    /// Lift above the anchor for the open/close slide (AppDelegate.slideWindow). Every frame
+    /// the canvas sets includes it, at whatever height, so a resize during the slide still
+    /// lands under the menu bar. An origin animation had aimed at the spot computed when it
+    /// started: content refreshed during the open fade changed the height, and the panel
+    /// stayed too high, over the menu bar, until the next resize re-anchored it.
+    var windowSlideOffset: CGFloat = 0 {
+        didSet { if windowSlideOffset != oldValue { reanchorWindow() } }
+    }
 
     private var animFrom: [CGFloat] = []
     /// Captured at animate start; per-tick math must never read live block
@@ -567,13 +575,22 @@ final class PanelCanvas {
         // h is the visible height below anchorTopY; the window extends topMargin
         // above it (rim headroom, covered by the menu bar).
         let fullHeight = h.rounded() + topMargin
-        let f = NSRect(x: anchorX - sideMargin, y: anchorTopY + topMargin - fullHeight,
+        let f = NSRect(x: anchorX - sideMargin, y: anchorTopY + windowSlideOffset + topMargin - fullHeight,
                        width: width + 2 * sideMargin, height: fullHeight)
         if panel.frame != f {
             panel.setFrame(f, display: false)
             lastSetWindowH = fullHeight
             layoutNow()
         }
+    }
+
+    /// Moves the window to its anchor plus the slide lift, keeping its height (only the
+    /// origin changes, so no relayout).
+    private func reanchorWindow() {
+        guard let panel else { return }
+        let origin = NSPoint(x: anchorX - sideMargin,
+                             y: anchorTopY + windowSlideOffset + topMargin - panel.frame.height)
+        if panel.frame.origin != origin { panel.setFrameOrigin(origin) }
     }
 
     /// Room for the whole flight, grown once at animate start (at rest).

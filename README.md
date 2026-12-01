@@ -38,6 +38,8 @@ Crisp is a lightweight, native macOS menu bar app for controlling external monit
 
 **Panel**
 - Toggle rows with short explanations, Control Center–sized sliders, and a chevron under each display that opens its options.
+- A button at the top right that expands every display's section at once (dropdowns inside stay closed), or folds everything, dropdowns included.
+- Image Adjustment starts out locked each time the menu opens, so a stray click can't change it. Click the lock at the end of its button row to make changes.
 - An optional resolution slider under each display's brightness bar (Settings > Show Resolution Slider).
 - A short welcome tour on first launch.
 

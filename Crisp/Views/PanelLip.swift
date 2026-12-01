@@ -49,6 +49,46 @@ struct DisplayLipBlock: View {
     }
 }
 
+/// Top right of the panel, at the end of the first display row: opens every display's section
+/// (Expand All, a chevron pointing down), or folds them all once every one is open
+/// (Fold All, the chevron flipped up). Expand All leaves the dropdowns inside closed; Fold All
+/// closes those too, and Settings and Tools (PanelSectionState.foldAll).
+struct FoldAllButton: View {
+    @ObservedObject var state: PanelSectionState
+    @EnvironmentObject var displayManager: DisplayManager
+    @State private var isHovered = false
+
+    /// The displays with a section: the panel leaves Crisp's virtual displays out.
+    private var sectionIDs: Set<CGDirectDisplayID> {
+        Set(displayManager.displays
+            .filter { !VirtualDisplayService.shared.isVirtualDisplay($0.displayID) }
+            .map(\.displayID))
+    }
+
+    var body: some View {
+        let ids = sectionIDs
+        let foldsAll = !ids.isEmpty && ids.isSubset(of: state.expandedDisplayIDs)
+        Image(systemName: "chevron.down")
+        .font(.system(size: 11, weight: .bold))
+        .foregroundColor(.secondary)
+        .rotationEffect(.degrees(foldsAll ? 180 : 0))
+        .animation(.spring(duration: 0.3), value: foldsAll)
+        .frame(width: 22, height: 22)
+        .background(Circle().fill(Color.primary.opacity(isHovered ? 0.14 : 0)))
+        .contentShape(Circle())
+        .onHover { isHovered = $0 }
+        .onTapGesture {
+            guard PanelOpenGuard.allowsActivation else { return }
+            withAnimation(.panelResize) {
+                if foldsAll { state.foldAll() } else { state.expandedDisplayIDs = ids }
+            }
+        }
+        .help(foldsAll ? Text("Fold All") : Text("Expand All"))
+        .accessibilityLabel(foldsAll ? Text("Fold All") : Text("Expand All"))
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
 /// Heading of a section the footer opened (Tools, Settings): a rounded pill with the
 /// button's glyph. Clicking it closes the section.
 struct PanelSectionPill: View {
