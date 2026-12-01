@@ -50,8 +50,8 @@ struct DisplayLipBlock: View {
 }
 
 /// Top right of the panel, at the end of the first display row: opens every display's section
-/// (Expand All, a chevron pointing down), or folds them all once every one is open, or while
-/// Settings or Tools is open (Fold All, the chevron flipped up). Expand All leaves the dropdowns inside closed; Fold All
+/// (Expand All, a chevron pointing down) when everything is folded, or folds everything while
+/// any section, Settings or Tools is open (Fold All, the chevron flipped up). Expand All leaves the dropdowns inside closed; Fold All
 /// closes those too, and Settings and Tools (PanelSectionState.foldAll).
 struct FoldAllButton: View {
     @ObservedObject var state: PanelSectionState
@@ -67,9 +67,10 @@ struct FoldAllButton: View {
 
     var body: some View {
         let ids = sectionIDs
-        // Fold All once every display section is open, or while Settings or Tools (the footer's
-        // gear and three dots) is open, so one click closes those too.
-        let foldsAll = (!ids.isEmpty && ids.isSubset(of: state.expandedDisplayIDs))
+        // Fold All while anything is open: any display's section, Settings or Tools (the footer's
+        // gear and three dots). Expand All only once everything is folded. Requiring every
+        // section open made the button expand the other display when one was already open.
+        let foldsAll = !ids.isDisjoint(with: state.expandedDisplayIDs)
             || state.showSettings || state.showTools
         Image(systemName: "chevron.down")
         .font(.system(size: 11, weight: .bold))
