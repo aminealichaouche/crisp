@@ -54,10 +54,13 @@ class ArrangementService {
         }
         PresetService.shared.noteManualChange()
 
-        let dx = Int(target.bounds.origin.x)
-        let dy = Int(target.bounds.origin.y)
-        let origins: [(id: CGDirectDisplayID, x: Int, y: Int)] = displays.map {
-            ($0.displayID, Int($0.bounds.origin.x) - dx, Int($0.bounds.origin.y) - dy)
+        // Live bounds from CoreGraphics, not DisplayInfo's: right after mirroring ends (the Main
+        // Display row ends it first), DisplayInfo still holds the shared mirror rectangle.
+        let online = displays.map(\.displayID).filter { CGDisplayIsOnline($0) != 0 }
+        let targetOrigin = CGDisplayBounds(targetID).origin
+        let origins: [(id: CGDirectDisplayID, x: Int, y: Int)] = online.map {
+            let origin = CGDisplayBounds($0).origin
+            return ($0, Int(origin.x - targetOrigin.x), Int(origin.y - targetOrigin.y))
         }
         return await applyOrigins(origins)
     }

@@ -307,6 +307,32 @@ final class BrightnessKeyService: @unchecked Sendable {
         // the press (built-in dead until macOS settled, ~30s). Fail safe: pass
         // through if we can't confirm a live external. (issue #12)
         let displayID = screenNumber
+
+        // The built-in: Crisp steps it too, the same sixteen stops as macOS, and continues into
+        // Extra Brightness past 100%. Consuming every press keeps macOS's own brightness HUD
+        // from appearing beside Crisp's banner (it did at the crossing, when the two took
+        // turns), and the banner carries the nits.
+        let builtinStart: Double? = MainActor.assumeIsolated {
+            guard let display = DisplayManagerAccessor.shared.displays.first(where: { $0.displayID == displayID }),
+                  display.isBuiltin else { return nil }
+            if let target = BrightnessService.shared.inFlightTarget(for: displayID) { return target }
+            if display.brightness > 100.5 { return display.brightness }   // boosted: the panel reads ~100
+            // From the panel's own level: Auto-Brightness or Control Center may have moved it.
+            return BrightnessService.shared.liveNativeBrightness(for: displayID) ?? display.brightness
+        }
+        if let builtinStart {
+            Task { @MainActor in
+                guard let display = DisplayManagerAccessor.shared.displays.first(where: { $0.displayID == displayID })
+                else { return }
+                if BrightnessService.shared.inFlightTarget(for: displayID) == nil,
+                   abs(display.brightness - builtinStart) >= 0.5 {
+                    display.brightness = builtinStart
+                }
+                self.adjustDisplays([display], up: up, fine: fine)
+            }
+            return nil
+        }
+
         let isControllableExternal = MainActor.assumeIsolated {
             guard let display = DisplayManagerAccessor.shared.displays.first(where: { $0.displayID == displayID })
             else { return false }
@@ -445,12 +471,13 @@ final class BrightnessKeyService: @unchecked Sendable {
             // it is passing through, or a held key never gets past the first stop.
             let from = BrightnessService.shared.inFlightTarget(for: display.displayID) ?? display.brightness
             let newBrightness = max(0.0, min(display.maxBrightness,
-                                             BrightnessKeySteps.next(from: from, up: up, fine: fine)))
+                                             BrightnessKeySteps.next(from: from, up: up, fine: fine,
+                                                                     maximum: display.maxBrightness)))
             BrightnessService.shared.setBrightnessSmooth(newBrightness, for: display)
             if let screen = screens.first(where: {
                 ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == display.displayID
             }) {
-                BrightnessHUDService.shared.show(brightness: newBrightness / display.maxBrightness * 100.0, on: screen)
+                BrightnessHUDService.shared.show(brightness: newBrightness, for: display, on: screen)
             }
         }
     }
@@ -461,6 +488,17 @@ extension BrightnessKeyService {
     /// System Settings pane, since the one-shot prompt may already be gone. Nothing is
     /// asked at launch; the panel's Settings and Advanced Settings > Keyboard call this.
     static func requestAccess() {
+        // An entry an earlier build left behind can sit in the list switched on while it no
+        // longer matches this signature: clear it, so the prompt adds this build afresh.
+        if !AXIsProcessTrusted(), let bundleID = Bundle.main.bundleIdentifier {
+            let reset = Process()
+            reset.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            reset.arguments = ["reset", "Accessibility", bundleID]
+            reset.standardOutput = FileHandle.nullDevice
+            reset.standardError = FileHandle.nullDevice
+            try? reset.run()
+            reset.waitUntilExit()
+        }
         shared.start()
         // kAXTrustedCheckOptionPrompt is a global var in the Command Line Tools SDK;
         // name the key outright rather than string-literal it.

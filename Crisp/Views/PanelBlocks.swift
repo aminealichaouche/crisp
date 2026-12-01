@@ -12,7 +12,6 @@ final class PanelSectionState: ObservableObject {
     @Published var showTools = false
     @Published var showVirtualDisplays = false
     @Published var showArrangement = false
-    @Published var showKeepAwakeTimes = false
     @Published var showSettings = false
     @Published var expandedDisplayIDs: Set<CGDirectDisplayID> = []
     // Per-display dropdown sections, lifted out of view @State so each reveal
@@ -24,23 +23,7 @@ final class PanelSectionState: ObservableObject {
     @Published var profileOpenIDs: Set<CGDirectDisplayID> = []
     @Published var imageOpenIDs: Set<CGDirectDisplayID> = []
     @Published var inputOpenIDs: Set<CGDirectDisplayID> = []
-
-    /// Collapse every section so the panel reopens fresh; called once hidden.
-    func collapseAll() {
-        showTools = false
-        showVirtualDisplays = false
-        showArrangement = false
-        showKeepAwakeTimes = false
-        showSettings = false
-        expandedDisplayIDs.removeAll()
-        resolutionOpenIDs.removeAll()
-        allResolutionsOpenIDs.removeAll()
-        refreshOpenIDs.removeAll()
-        rotationOpenIDs.removeAll()
-        profileOpenIDs.removeAll()
-        imageOpenIDs.removeAll()
-        inputOpenIDs.removeAll()
-    }
+    @Published var mirrorOpenIDs: Set<CGDirectDisplayID> = []
 
     /// Drop state for displays that disappeared (disconnect, reconfiguration).
     func retainDisplays(_ valid: Set<CGDirectDisplayID>) {
@@ -52,6 +35,7 @@ final class PanelSectionState: ObservableObject {
         profileOpenIDs.formIntersection(valid)
         imageOpenIDs.formIntersection(valid)
         inputOpenIDs.formIntersection(valid)
+        mirrorOpenIDs.formIntersection(valid)
     }
 
     /// Binding into one of the per-display sets, for ExpandableRow chevrons.
@@ -115,6 +99,8 @@ struct ExpandableRowStateful: View {
 /// display section).
 struct DisplayHeaderBlock: View {
     @ObservedObject var display: DisplayInfo
+    /// Shared with the Resolution section, so the header's resolution bar and its slider agree.
+    let modeController: DisplayModeController
     let isFirst: Bool
     @ObservedObject var state: PanelSectionState
     @ObservedObject private var settings = SettingsService.shared
@@ -124,6 +110,7 @@ struct DisplayHeaderBlock: View {
             DisplayRowView(
                 display: display,
                 isExpanded: state.expandedDisplayIDs.contains(display.displayID),
+                showsAppName: isFirst,
                 onToggleExpand: {
                     withAnimation(.panelResize) {
                         if state.expandedDisplayIDs.contains(display.displayID) {
@@ -137,6 +124,8 @@ struct DisplayHeaderBlock: View {
             BrightnessSliderView(display: display, compact: true)
                 .padding(.bottom, 4)
 
+            ResolutionBarView(controller: modeController)
+
             // Speaker volume: shown only when DDC volume answered (#23) and
             // the setting is on; height changes flow through BlockHost.
             if settings.showVolumeSliders && display.volumeSupported {
@@ -148,82 +137,7 @@ struct DisplayHeaderBlock: View {
     }
 }
 
-/// Keep Awake: hold a power assertion against idle-sleep. Session-only, off
-/// each launch.
-/// The switch keeps it on until turned off; the row opens an optional list of time
-/// limits (#274), which closes on a pick.
-struct KeepAwakeRow: View {
-    @ObservedObject private var keepAwake = KeepAwakeService.shared
-    @ObservedObject var state: PanelSectionState
-    @State private var isHovered = false
-
-    var body: some View {
-        HStack(spacing: 8) {
-            MenuItemIcon(systemName: "cup.and.saucer.fill", color: .orange, active: keepAwake.isActive)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Keep Awake")
-                    .font(.body)
-                if let until = keepAwake.until {
-                    Text("Until \(until.formatted(date: .omitted, time: .shortened))")
-                        .font(.caption)
-                        .foregroundColor(.secondaryReadable)
-                }
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.system(size: 12, weight: .regular))
-                .foregroundColor(.secondary)
-                .rotationEffect(.degrees(state.showKeepAwakeTimes ? 90 : 0))
-                .accessibilityHidden(true)
-            Toggle("Keep Awake", isOn: Binding(
-                get: { keepAwake.isActive },
-                set: { on in
-                    withAnimation(.panelResize) {
-                        keepAwake.setActive(on)
-                        if !on { state.showKeepAwakeTimes = false }
-                    }
-                }
-            ))
-            .toggleStyle(.switch)
-            .labelsHidden()
-            .controlSize(.small)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 3)
-        .menuRowHover(isHovered)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard PanelOpenGuard.allowsActivation else { return }
-            withAnimation(.panelResize) { state.showKeepAwakeTimes.toggle() }
-        }
-        .onHover { isHovered = $0 }
-    }
-}
-
-/// The time limits under Keep Awake. A pick starts Keep Awake with it and closes the list.
-struct KeepAwakeTimesBlock: View {
-    @ObservedObject private var keepAwake = KeepAwakeService.shared
-    @ObservedObject var state: PanelSectionState
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(KeepAwakeDuration.allCases) { duration in
-                CheckmarkRow(label: duration.label,
-                             isSelected: keepAwake.isActive && keepAwake.duration == duration) {
-                    guard PanelOpenGuard.allowsActivation else { return }
-                    withAnimation(.panelResize) {
-                        keepAwake.start(duration)
-                        state.showKeepAwakeTimes = false
-                    }
-                }
-            }
-        }
-        .padding(.bottom, 2)
-    }
-}
-
-/// Saved and off by default, unlike Keep Awake; see EdgeCrossingService. Hidden with one
+/// Saved and off by default; see EdgeCrossingService. Hidden with one
 /// display, which has no shared edge.
 struct EdgeCrossingRow: View {
     @ObservedObject private var settings = SettingsService.shared
@@ -236,61 +150,11 @@ struct EdgeCrossingRow: View {
     }
 
     private var toggle: some View {
-        Toggle(isOn: $settings.crossDisplayGaps) {
-            HStack(spacing: 8) {
-                MenuItemIcon(systemName: "cursorarrow.motionlines", color: .purple, active: settings.crossDisplayGaps)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Cross Unaligned Edges")
-                        .font(.body)
-                    Text("The pointer jumps to the nearest display where edges don't line up")
-                        .font(.caption)
-                        .foregroundColor(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer()
-            }
-        }
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 3)
-    }
-}
-
-/// Update notice; renders nothing until an update is known, so it glides in.
-struct UpdateBlockView: View {
-    @ObservedObject private var updateService = UpdateService.shared
-
-    var body: some View {
-        if updateService.hasUpdate, let ver = updateService.latestVersion {
-            UpdateRow(version: ver) { updateService.installUpdate() }
+        PanelToggleRow(icon: "cursorarrow.motionlines", title: "Cross Unaligned Edges",
+                       detail: Text("The pointer jumps to the nearest display where edges don't line up"),
+                       isOn: settings.crossDisplayGaps) {
+            settings.crossDisplayGaps.toggle()
         }
     }
 }
 
-/// Fixed footer: divider + Quit, like the Wi-Fi menu's settings footer.
-struct PanelFooterBlock: View {
-    @State private var quitHovered = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Divider().opacity(0.25).padding(.horizontal, 12)
-            HStack {
-                Text("Quit Crisp")
-                    .font(.body)
-                Spacer()
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 3)
-            .menuRowHover(quitHovered)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                NSApplication.shared.terminate(nil)
-            }
-            .onHover { quitHovered = $0 }
-            .padding(.top, 4)
-        }
-        .padding(.bottom, 8)
-    }
-}

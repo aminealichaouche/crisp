@@ -59,6 +59,37 @@ final class BrightnessHUDService: @unchecked Sendable {
         show(level: brightness, image: .brightness, on: screen)
     }
 
+    /// The brightness OSD for `display` heading to `brightness` (0...maxBrightness), with its nits
+    /// top right (Settings > Show Brightness in Nits). The built-in's nits are a reading of the
+    /// backlight, which trails the fade, so the label is read again until the fade has landed.
+    func show(brightness: Double, for display: DisplayInfo, on screen: NSScreen) {
+        show(level: brightness / display.maxBrightness * 100.0, image: .brightness, on: screen)
+        guard #available(macOS 26.0, *), !suppressed else { return }
+        let displayID = display.displayID
+        OSDBannerService.shared.setTicks(BrightnessKeySteps.stopFractions(maximum: display.maxBrightness),
+                                         displayID: displayID)
+        let generation = (nitsGeneration[displayID] ?? 0) + 1
+        nitsGeneration[displayID] = generation
+        refreshNits(for: display, brightness: brightness)
+        Task { @MainActor in
+            for _ in 0..<10 {
+                try? await Task.sleep(nanoseconds: 60_000_000)
+                guard self.nitsGeneration[displayID] == generation else { return }
+                self.refreshNits(for: display, brightness: brightness)
+            }
+        }
+    }
+
+    /// Rewrites the nits on a brightness banner that is up (also after a slide on its track).
+    func refreshNits(for display: DisplayInfo, brightness: Double) {
+        guard #available(macOS 26.0, *) else { return }
+        OSDBannerService.shared.setDetail(NitsReadout.text(for: display, brightness: brightness) ?? "",
+                                          boosted: brightness > 100.05, displayID: display.displayID)
+    }
+
+    /// One counter per display, so a newer press stops an older press's refreshes.
+    private var nitsGeneration: [CGDirectDisplayID: Int] = [:]
+
     /// Shows the OSD with the given glyph (brightness, volume,
     /// mute) and a 0–100 level bar on the specified display.
     func show(level: Double, image: OSDImage, on screen: NSScreen) {

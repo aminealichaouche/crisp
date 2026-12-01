@@ -1,5 +1,6 @@
 .DS_Store
 build/
+build.next/
 vendor/
 *.xcodeproj/xcuserdata/
 *.xcodeproj/project.xcworkspace/xcuserdata/

@@ -25,7 +25,7 @@ struct DisconnectDisplayRow: View {
                     }
                 }
                 .padding(.horizontal, 12)
-                .padding(.vertical, 3)
+                .padding(.vertical, 2)
                 .menuRowHover(isHovered)
                 .onHover { isHovered = $0 }
                 .contentShape(Rectangle())
@@ -150,7 +150,7 @@ private struct DisconnectedDisplayRow: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
         .menuRowHover(isHovered)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }

@@ -28,6 +28,24 @@ final class DebugReportTests: XCTestCase {
             """)
     }
 
+    /// Settings sit between the displays and the log, one per line, and only when given.
+    func testListsSettingsWhenGiven() {
+        let text = DebugReport.text(crisp: "1", macOS: "2", mac: "3", displays: [],
+                                    settings: ["Automatically adjust brightness: off", "Low Power Mode: off"],
+                                    log: [], allRuns: true)
+        XCTAssertTrue(text.contains("""
+            Displays:
+
+            Settings:
+            - Automatically adjust brightness: off
+            - Low Power Mode: off
+
+            Log, last 30 minutes:
+            """))
+        XCTAssertFalse(DebugReport.text(crisp: "1", macOS: "2", mac: "3", displays: [], log: [], allRuns: true)
+            .contains("Settings:"))
+    }
+
     /// An empty log says so, so a reader can tell "nothing logged" from a cut-off paste,
     /// and a log of this run alone says so too.
     func testEmptyLogFromThisRunSaysSo() {

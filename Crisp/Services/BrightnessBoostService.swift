@@ -1,5 +1,6 @@
 // Crisp/Services/BrightnessBoostService.swift
 import AppKit
+import os
 import CoreGraphics
 
 /// Policy brain for the Extra Brightness (EDR upscaling) feature. Decides which
@@ -80,6 +81,7 @@ final class BrightnessBoostService {
                 where display.maxBrightness > 100 || self.isEnabled(for: display) {
                     anyBoosted = true
                     self.syncOverlay(for: display)
+                    if display.isBuiltin { self.logBuiltinSnapshot(display) }
                     guard !display.isBuiltin else { continue }
                     guard self.isEnabled(for: display), self.potentialHeadroom(for: display.displayID) <= 1.05 else {
                         self.headroomLossSince.removeValue(forKey: display.displayID)
@@ -152,6 +154,22 @@ final class BrightnessBoostService {
         return false
     }
 
+    /// The display a built-in XDR panel is mirroring, which pauses its Extra Brightness: a mirror
+    /// target has no screen of its own, so macOS gives it no EDR headroom and isEligible is false.
+    /// The panel shows the row paused rather than letting it vanish, which read as the setting
+    /// having turned itself off when a monitor was plugged in. nil when not mirroring, or for a
+    /// panel that could not boost anyway.
+    func mirrorPausingBoost(for display: DisplayInfo) -> CGDirectDisplayID? {
+        guard display.isBuiltin, let source = MirrorService.shared.physicalMirrorSource(for: display.displayID) else { return nil }
+        guard isEnabled(for: display) || (DisplayLuminanceService.builtinPeakNits ?? 0) >= 1000 else { return nil }
+        return source
+    }
+
+    /// Extra Brightness itself switched this external into HDR mode, so turning it off switches back.
+    func switchedHDRForBoost(_ display: DisplayInfo) -> Bool {
+        UserDefaults.standard.bool(forKey: switchedHDRKey(display.displayUUID))
+    }
+
     /// Live logical ceiling exposed to automation. Unlike DisplayInfo.maxBrightness,
     /// this is not transiently lower while the UI range expansion is animating.
     func maximumBrightness(for display: DisplayInfo) -> Double {
@@ -217,8 +235,10 @@ final class BrightnessBoostService {
             }
             animateMaxBrightness(to: newMax, for: display)
             syncOverlay(for: display)
+            if display.isBuiltin { logEnabled(display, potential: potential, sliderMax: newMax) }
             return true
         } else {
+            if display.isBuiltin { Self.boostLog.notice("Extra Brightness off on the built-in") }
             let switchedHDR = UserDefaults.standard.bool(forKey: switchedHDRKey(uuid))
             UserDefaults.standard.removeObject(forKey: switchedHDRKey(uuid))
             UserDefaults.standard.set(false, forKey: enabledKey(uuid))
@@ -268,10 +288,10 @@ final class BrightnessBoostService {
             if display.isBuiltin {
                 let factor = BrightnessBoostMath.overlayFactor(
                     brightness: display.brightness, sliderMax: max0,
-                    currentEDR: self.currentHeadroom(for: displayID),
+                    currentEDR: self.builtinCeiling(for: displayID),
                     potentialHeadroom: self.potentialHeadroom(for: displayID)
                 )
-                EDROverlayManager.shared.setFactor(factor, for: displayID)
+                self.applyBuiltinBoost(factor, displayID: displayID)
             } else {
                 let factor = BrightnessBoostMath.externalBoostFactor(
                     brightness: display.brightness, sliderMax: max0)
@@ -295,6 +315,233 @@ final class BrightnessBoostService {
         }
     }
 
+    // MARK: - Built-in boost method
+
+    static let colorTableKey = "crisp.boostBuiltinColorTable"
+
+    /// The built-in's boost through its color table (default) rather than the overlay's multiply.
+    /// With the overlay, the boost dropped out during App Exposé and came back when it closed;
+    /// BrightIntosh left the overlay for the table for the same reason (its issue #4: Mission
+    /// Control and Space switches). The table applies after everything is drawn. Off (Advanced
+    /// Settings) brings the overlay back, which BrightIntosh found slightly more accurate in color.
+    static var builtinUsesColorTable: Bool {
+        UserDefaults.standard.object(forKey: colorTableKey) as? Bool ?? true
+    }
+
+    /// The table scale last written per built-in, so a switch back to the overlay resets it once.
+    private var builtinTableScale: [CGDirectDisplayID: Double] = [:]
+
+    /// Automatically adjust brightness on the built-in, read at most once a second: every sync
+    /// asks (60 Hz during a fade), and the setting only moves in System Settings.
+    private var autoBrightnessCache: (on: Bool?, at: Date)?
+
+    func builtinAutoBrightness(for displayID: CGDirectDisplayID) -> Bool? {
+        if let cached = autoBrightnessCache, Date().timeIntervalSince(cached.at) < 1 { return cached.on }
+        let on = BrightnessService.shared.autoBrightnessEnabled(for: displayID)
+        autoBrightnessCache = (on, Date())
+        return on
+    }
+
+    /// The built-in's boost method right now: the color table when chosen and auto-brightness
+    /// is on, else the overlay (BrightnessBoostMath.builtinUsesColorTable). Re-read on every
+    /// sync, so flipping the setting in System Settings moves a live boost within a second.
+    func usesColorTable(for displayID: CGDirectDisplayID) -> Bool {
+        BrightnessBoostMath.builtinUsesColorTable(preferred: Self.builtinUsesColorTable,
+                                                  autoBrightness: builtinAutoBrightness(for: displayID))
+    }
+
+    /// The method in words for the logs, with why the overlay stands in for a chosen table.
+    private func methodDescription(for displayID: CGDirectDisplayID) -> String {
+        if usesColorTable(for: displayID) { return "color table" }
+        return Self.builtinUsesColorTable ? "overlay, auto-brightness off" : "overlay"
+    }
+
+    /// One linear factor (BrightnessBoostMath.overlayFactor), carried by the table or the overlay.
+    /// With the table: until macOS has ramped the headroom, the overlay's small nudge is what makes
+    /// it ramp; once it has, the overlay stays at identity, only keeping EDR engaged, and the
+    /// table scales the picture (256 samples: macOS clamps a full 1024-sample table at 1.0).
+    private func applyBuiltinBoost(_ factor: Double, displayID: CGDirectDisplayID) {
+        let headroom = currentHeadroom(for: displayID)
+        let brightness = DisplayManagerAccessor.shared.displays.first { $0.displayID == displayID }?.brightness ?? 0
+        guard usesColorTable(for: displayID) else {
+            if builtinTableScale[displayID] != 1 {
+                BrightnessService.shared.releaseBuiltinBoostTable(for: displayID)
+                builtinTableScale[displayID] = 1
+            }
+            // The overlay's own content above 1.0 asks for the headroom here.
+            EDROverlayManager.shared.setRequestingHeadroom(false, for: displayID)
+            EDROverlayManager.shared.setFactor(factor, for: displayID)
+            logChange("sync-\(displayID)", String(
+                format: "sync (%@): slider %.1f, headroom %.2f, factor %.3f",
+                methodDescription(for: displayID), brightness, headroom, factor))
+            return
+        }
+        // The order BrightIntosh uses: EDR headroom first, requested by content (the trigger, and
+        // the overlay's small nudge until it ramps), and the color table above 1.0 only once the
+        // headroom is really up. At or below 100% the trigger goes, so macOS can let the headroom
+        // and backlight go. (The 14" M5 Pro whose 100% stayed as bright as the top, then whose
+        // boost added nothing, had auto-brightness off: see usesColorTable.)
+        let boosting = factor > 1.001
+        if boosting { EDROverlayManager.shared.engage(for: displayID) }
+        EDROverlayManager.shared.setRequestingHeadroom(boosting, for: displayID)
+        let engaged = headroom > Self.engagedHeadroom
+        let overlay = boosting && !engaged ? max(factor, BrightnessBoostMath.pendingHDRBrightnessFactor) : 1
+        EDROverlayManager.shared.setFactor(overlay, for: displayID)
+        let scale = boosting && engaged ? BrightnessBoostMath.encodedTableScale(forLuminance: factor) : 1
+        if scale > 1.0005 {
+            BrightnessService.shared.setBoostFactor(scale, for: displayID)
+            builtinTableScale[displayID] = scale
+        } else if builtinTableScale[displayID] != 1 {
+            // Nothing to add: give the table back to macOS once, not an identity table each poll.
+            BrightnessService.shared.releaseBuiltinBoostTable(for: displayID)
+            builtinTableScale[displayID] = 1
+        }
+        logChange("sync-\(displayID)", String(
+            format: "sync (color table): slider %.1f, headroom %.2f (%@), factor %.3f, overlay %.3f, table scale %.3f",
+            brightness, headroom, engaged ? "engaged" : "not engaged", factor, overlay, scale))
+    }
+
+    // MARK: - Diagnostics
+
+    private func logEnabled(_ display: DisplayInfo, potential: Double, sliderMax: Double) {
+        let presets = DisplayPresetService.shared.presets(for: display.displayID)
+        let active = DisplayPresetService.shared.activePresetIndex(for: display.displayID)
+        let preset = active.flatMap { index in presets.first { $0.index == index }?.name } ?? "unknown"
+        let autoBrightness = builtinAutoBrightness(for: display.displayID).map { $0 ? "on" : "off" } ?? "unknown"
+        Self.boostLog.notice("""
+            Extra Brightness on for the built-in: potential headroom \(potential, privacy: .public), \
+            slider max \(sliderMax, privacy: .public), headroom now \(self.currentHeadroom(for: display.displayID), privacy: .public), \
+            method \(self.methodDescription(for: display.displayID), privacy: .public), \
+            auto-brightness \(autoBrightness, privacy: .public), preset \(preset, privacy: .public)
+            """)
+    }
+
+    private var lastBoostLog: [String: String] = [:]
+
+    /// Logs `line` under `key` only when it differs from the last line logged there, so a
+    /// steady state writes nothing and Copy Debug Info carries the changes.
+    private func logChange(_ key: String, _ line: String) {
+        guard lastBoostLog[key] != line else { return }
+        lastBoostLog[key] = line
+        Self.boostLog.notice("\(line, privacy: .public)")
+    }
+
+    /// What the built-in looks like from outside Crisp's own state, every headroom poll while
+    /// Extra Brightness is on (logged on change): the panel's own brightness, macOS's headroom,
+    /// the color table read back from the display, and the overlay. For a report from a Mac
+    /// where the boost misbehaves.
+    private func logBuiltinSnapshot(_ display: DisplayInfo) {
+        let id = display.displayID
+        let native = BrightnessService.shared.liveNativeBrightness(for: id)
+        let linear = BrightnessService.shared.linearBrightness(for: id)
+        let line = String(
+            format: "snapshot: slider %.1f of %.0f, panel %@%%, linear %@, SDR %@ nits, headroom %.2f (potential %.2f), auto-brightness %@, method %@, table read back %@, overlay %@",
+            display.brightness, display.maxBrightness,
+            native.map { String(format: "%.1f", $0) } ?? "?",
+            linear.map { String(format: "%.3f", $0) } ?? "?",
+            builtinSDRNits().map { String(Int($0.rounded())) } ?? "?",
+            currentHeadroom(for: id), potentialHeadroom(for: id),
+            builtinAutoBrightness(for: id).map { $0 ? "on" : "off" } ?? "unknown",
+            usesColorTable(for: id) ? "color table" : "overlay",
+            Self.transferTableMax(for: id).map { String(format: "%.3f", $0) } ?? "?",
+            EDROverlayManager.shared.debugState(for: id))
+        logChange("snapshot-\(id)", line)
+    }
+
+    /// The largest value in the display's transfer table as macOS reports it back.
+    private static func transferTableMax(for displayID: CGDirectDisplayID) -> Double? {
+        let capacity = Int(CGDisplayGammaTableCapacity(displayID))
+        guard capacity > 0 else { return nil }
+        var red = [CGGammaValue](repeating: 0, count: capacity)
+        var green = red
+        var blue = red
+        var count: UInt32 = 0
+        guard CGGetDisplayTransferByTable(displayID, UInt32(capacity), &red, &green, &blue, &count) == .success,
+              count > 0 else { return nil }
+        return Double(red.prefix(Int(count)).max() ?? 0)
+    }
+
+    /// The built-in's boost ceiling: live headroom, but no further than the panel's peak. macOS
+    /// reported 4.0 headroom at 600 nits on a 1600-nit panel (M5 MacBook Pro), so the top quarter
+    /// of the slider asked for light the panel cannot make: white stayed at 1600 while the extra
+    /// scale lifted mid-tones and flattened highlights, a different look under the same 1600
+    /// readout. Capped at peak / SDR white (2.67 there), every step is real light.
+    private func builtinCeiling(for displayID: CGDirectDisplayID) -> Double {
+        let current = currentHeadroom(for: displayID)
+        let sdr = builtinSDRNits()
+        let peak = trustedBuiltinPeakNits()
+        // Not ramped yet: the real headroom, so overlayFactor's pending nudge still asks
+        // macOS to ramp. A trusted peak is at least 1.5x SDR, so the cap never drops a
+        // ramped display to the "not ready" side either.
+        var ceiling = current
+        if current > BrightnessBoostMath.hdrReadyThreshold, let peak, let sdr, sdr > 0 {
+            ceiling = min(current, peak / sdr)
+        }
+        logCeiling(current: current, peak: peak, sdr: sdr, ceiling: ceiling)
+        return ceiling
+    }
+
+    /// The built-in's peak in nits when it reads as an HDR peak: at least 1.5x its SDR white
+    /// (1600 against 600 on an M5 MacBook Pro 16"). A Mac whose backlight reports its SDR
+    /// maximum there instead capped the boost at 1x, the readout stuck at 600 nits and every
+    /// step past 100% alike (a 14" MacBook Pro), so a peak that close to SDR is ignored and
+    /// the boost rides macOS's headroom alone. Without an SDR reading, 1000 nits or more.
+    func trustedBuiltinPeakNits() -> Double? {
+        guard let peak = DisplayLuminanceService.builtinPeakNits else { return nil }
+        guard let sdr = builtinSDRNits(), sdr > 0 else { return peak >= 1000 ? peak : nil }
+        return peak >= sdr * 1.5 ? peak : nil
+    }
+
+    private static let boostLog = Logger(subsystem: "com.crisp.app", category: "boost")
+
+    /// One line whenever the inputs move, so Copy Debug Info shows what a Mac reports.
+    private func logCeiling(current: Double, peak: Double?, sdr: Double?, ceiling: Double) {
+        let line = String(format: "built-in boost: headroom %.2f, SDR %@ nits, raw peak %@ nits, trusted peak %@, ceiling %.2f",
+                          current, sdr.map { String(Int($0.rounded())) } ?? "unknown",
+                          DisplayLuminanceService.builtinPeakNits.map { String(Int($0)) } ?? "unknown",
+                          peak.map { String(Int($0)) } ?? "no", ceiling)
+        logChange("ceiling", line)
+    }
+
+    /// CoreBrightness' SDR white, read at most every half second: the fast headroom poll asks
+    /// at 60 Hz, and the value only moves with the panel's own brightness.
+    private func builtinSDRNits() -> Double? {
+        if let cached = sdrNitsCache, Date().timeIntervalSince(cached.at) < 0.5 { return cached.nits }
+        let nits = DisplayLuminanceService.builtinCurrentNits()
+        sdrNitsCache = nits.map { (nits: $0, at: Date()) }
+        return nits
+    }
+
+    private var sdrNitsCache: (nits: Double, at: Date)?
+
+    /// Headroom that counts as engaged for the color table: above the 1.2 macOS rests at with no
+    /// EDR content on screen (both an M5 Max on macOS 27.2.1 and an M5 Pro on 27.0).
+    static let engagedHeadroom = 1.3
+
+    /// Applies a change of method at once, for every boosted display.
+    func builtinMethodChanged() {
+        for display in DisplayManagerAccessor.shared.displays where display.isBuiltin {
+            syncOverlay(for: display)
+        }
+    }
+
+    /// How much brighter than its 100% white the display is at `brightness`, as Extra Brightness
+    /// applies it: the built-in rides live headroom up to the panel's peak (builtinCeiling^t);
+    /// externals scale their
+    /// transfer table toward a fixed luminance ceiling. 1 at or below 100.
+    func luminanceFactor(for display: DisplayInfo, brightness: Double) -> Double {
+        guard brightness > 100, display.maxBrightness > 100 else { return 1 }
+        if display.isBuiltin {
+            return BrightnessBoostMath.overlayFactor(
+                brightness: brightness,
+                sliderMax: display.maxBrightness,
+                currentEDR: builtinCeiling(for: display.displayID),
+                potentialHeadroom: potentialHeadroom(for: display.displayID))
+        }
+        let t = min(1.0, (brightness - 100) / (display.maxBrightness - 100))
+        return pow(BrightnessBoostMath.externalBoostCeilingLuminance, t)
+    }
+
     // MARK: - Overlay sync (called on every brightness change)
 
     /// Recomputes and applies the overlay factor for the display's current
@@ -310,10 +557,10 @@ final class BrightnessBoostService {
             let factor = BrightnessBoostMath.overlayFactor(
                 brightness: display.brightness,
                 sliderMax: display.maxBrightness,
-                currentEDR: currentHeadroom(for: display.displayID),
+                currentEDR: builtinCeiling(for: display.displayID),
                 potentialHeadroom: potentialHeadroom(for: display.displayID)
             )
-            EDROverlayManager.shared.setFactor(factor, for: display.displayID)
+            applyBuiltinBoost(factor, displayID: display.displayID)
             // First entry into the boost region arms the fast-poll window: the
             // EDR ramp that follows is what the poll needs to track closely.
             if factor > 1.001 {
@@ -351,6 +598,9 @@ final class BrightnessBoostService {
             // headroom poll's debounced auto-disable; wake/reconfig reads
             // are unreliable single samples.
             guard newMax > 100 else { continue }
+            if display.isBuiltin {
+                logChange("max-\(display.displayID)", "reapply: slider max \(Int(newMax)) from potential headroom \(String(format: "%.2f", potential))")
+            }
             display.maxBrightness = newMax
             syncOverlay(for: display)
         }
@@ -377,9 +627,13 @@ final class BrightnessBoostService {
         hdrRequestTokens.removeValue(forKey: displayID)
         collapsingDisplays.remove(displayID)
         hdrSupportCache.removeValue(forKey: displayID)
+        builtinTableScale.removeValue(forKey: displayID)
     }
 
     @objc private func screenParametersChanged() {
+        if let builtin = DisplayManagerAccessor.shared.displays.first(where: \.isBuiltin) {
+            Self.boostLog.notice("screen parameters changed: built-in headroom \(String(format: "%.2f", self.currentHeadroom(for: builtin.displayID)), privacy: .public)")
+        }
         // DisplayIDs can be reassigned across a reconfiguration; drop the
         // capability cache before anything re-reads it.
         hdrSupportCache.removeAll()

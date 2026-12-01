@@ -44,6 +44,22 @@ enum BrightnessBoostMath {
     /// Exponential over the boost region like overlayFactor, but against the
     /// fixed calibrated luminance ceiling, never live headroom. Returns the
     /// encoded-domain table scale (k^2.2 relation, see docs/brightness-notes.md).
+    /// The transfer-table scale that gives `luminance` times the light: the table works on
+    /// encoded values (k^2.2 ≈ luminance, as for externals above). The built-in's color-table
+    /// boost passes its EDR factor through here.
+    static func encodedTableScale(forLuminance luminance: Double) -> Double {
+        pow(max(1.0, luminance), 1.0 / externalDisplayGamma)
+    }
+
+    /// Whether the built-in's boost goes through its color table: the user's choice (Advanced
+    /// Settings), and only while Automatically adjust brightness is on. With it off, macOS adds no
+    /// light past white from the table: MAX looked no brighter than 100% (M5 Max 16" and M5 Pro
+    /// 14", macOS 27.2.1, table read back 1.562 at 2.67 headroom), while the overlay brightened and
+    /// dimmed back every time. Unknown (nil) keeps the user's choice.
+    static func builtinUsesColorTable(preferred: Bool, autoBrightness: Bool?) -> Bool {
+        preferred && autoBrightness != false
+    }
+
     static func externalBoostFactor(brightness: Double, sliderMax: Double) -> Double {
         guard brightness > 100, sliderMax > 100 else { return 1.0 }
         let t = min(1.0, (brightness - 100) / (sliderMax - 100))

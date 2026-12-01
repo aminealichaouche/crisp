@@ -382,15 +382,17 @@ final class DisplayModeController: ObservableObject {
         return Double(idx)
     }
 
+    /// "1728 × 1117 · 100%": the stop's size and how much space it gives against the
+    /// Default stop, so the number grows the way the slider runs (toward More Space).
     func looksLikeLabel(_ modes: [DisplayMode]) -> String {
         let i = Int(sliderIndex.rounded())
         guard modes.indices.contains(i) else { return "" }
         let m = modes[i]
-        // Effective magnification vs native: how much larger everything looks. Native = 100%;
-        // the 2x Retina point (half native, e.g. 1280×720 on a 2560×1440 panel) = 200%.
-        let (nativeW, _) = display.nativeResolution
-        guard nativeW > 0, m.width > 0 else { return "\(m.width) × \(m.height)" }
-        let pct = Int((Double(nativeW) / Double(m.width) * 100).rounded())
+        let nativeW = display.nativeResolution.width
+        let baseW = defaultSliderIndex(modes).map { modes[$0].width }
+            ?? (display.isBuiltin ? nativeW / 2 : nativeW)
+        guard baseW > 0, m.width > 0 else { return "\(m.width) × \(m.height)" }
+        let pct = Int((Double(m.width) / Double(baseW) * 100).rounded())
         return "\(m.width) × \(m.height) · \(pct)%"
     }
 
@@ -545,39 +547,15 @@ struct ResolutionSliderBlock: View {
     /// Smooth scaling as an on/off switch, tracking ground truth (are the dense modes
     /// enumerated) rather than a stored flag.
     private var smoothScalingSection: some View {
-        Toggle(isOn: Binding(get: { controller.smoothOn }, set: { controller.userToggleSmooth($0) })) {
-            HStack(spacing: 8) {
-                // Icon tracks ground truth so it doesn't recolor while the admin prompt
-                // blocks; the switch itself flips instantly.
-                MenuItemIcon(systemName: "slider.horizontal.below.rectangle", color: .blue, active: controller.smoothModesPresent)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Smooth scaling")
-                        .font(.body)
-                    if let hint = controller.smoothSubtitle {
-                        Text(hint)
-                            .font(.caption)
-                            .foregroundColor(.secondary)
-                    }
-                }
-                Spacer()
-                // The slot is always there: a spinner that took width would rewrap the
-                // description just as the admin prompt blocks the main thread, and the
-                // panel could not grow the block until the prompt closed.
-                ZStack {
-                    if controller.smoothBusy {
-                        ProgressView()
-                            .scaleEffect(0.6)
-                    }
-                }
-                .frame(width: 16, height: 16)
-            }
+        PanelToggleRow(icon: "slider.horizontal.below.rectangle", title: "Smooth scaling",
+                       detail: controller.smoothSubtitle.map { Text($0) },
+                       // The circle tracks ground truth (are the dense modes enumerated), so it does
+                       // not recolor while the admin prompt blocks; the spinner shows the attempt.
+                       isOn: controller.smoothModesPresent,
+                       disabled: !HiDPIService.smoothScalingSupported,
+                       busy: controller.smoothBusy) {
+            controller.userToggleSmooth(!controller.smoothOn)
         }
-        .toggleStyle(.switch)
-        .controlSize(.small)
-        .disabled(!HiDPIService.smoothScalingSupported)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 3)
         .onAppear {
             controller.smoothOn = controller.smoothModesPresent
             controller.refreshSmoothWouldPrompt()
@@ -604,6 +582,8 @@ struct ResolutionSliderBlock: View {
                 )
                 .controlSize(.small)
                 .tint(Color.accentColor)
+                .focusable(false)
+                .focusEffectDisabled()
                 .onChange(of: controller.sliderIndex) { _, v in
                     let snapped = v.rounded()
                     if snapped != controller.sliderIndex { controller.sliderIndex = snapped }
@@ -824,8 +804,6 @@ struct ModeTailBlock: View {
                 .padding(.vertical, 6)
                 .transition(.opacity)
             }
-
-            SectionDivider()
         }
     }
 
@@ -865,7 +843,7 @@ struct CheckmarkRow: View {
         }
         .padding(.leading, 24)
         .padding(.trailing, 12)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
         .menuRowHover(isHovered)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -904,7 +882,7 @@ private struct DisclosureSubRow: View {
         }
         .padding(.leading, 24)
         .padding(.trailing, 12)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
         .menuRowHover(isHovered)
         .contentShape(Rectangle())
         .onTapGesture {

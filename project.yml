@@ -19,18 +19,14 @@ targets:
       - path: Crisp
         excludes:
           - "**/*.md"
-    dependencies:
-      # Prebuilt Sparkle, fetched by scripts/fetch-sparkle.sh (make vendor).
-      - framework: vendor/Sparkle/Sparkle.framework
-        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.crisp.app
         # Without an explicit MARKETING_VERSION the generated Info.plist omits
         # CFBundleShortVersionString and the app self-reports 1.0.0 forever,
         # which keeps the update banner visible even on the latest release.
-        MARKETING_VERSION: "1.7.1"
-        CURRENT_PROJECT_VERSION: "5"
+        MARKETING_VERSION: "1.0.11"
+        CURRENT_PROJECT_VERSION: "12"
         INFOPLIST_KEY_LSUIElement: true
         INFOPLIST_KEY_NSHumanReadableCopyright: "Crisp - Free & Open Source"
         INFOPLIST_KEY_NSAppleEventsUsageDescription: "Crisp uses System Events to switch Dark Mode with the system's animated transition."
@@ -45,7 +41,6 @@ targets:
         # loaded in-process via AppKit, so mark just these two symbols as
         # resolved-at-runtime instead of hard-linking a private framework path.
         OTHER_LDFLAGS: "-Wl,-U,_SLSConfigureDisplayEnabled -Wl,-U,_SLSGetDisplayList -Wl,-U,_SLSSetDisplayRotation"
-        FRAMEWORK_SEARCH_PATHS: "vendor/Sparkle"
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
@@ -81,6 +76,8 @@ targets:
       - path: Crisp/Models/VariableRefreshModes.swift
       - path: Crisp/Models/KeyboardShortcut.swift
       - path: Crisp/Models/CombinedBrightnessMath.swift
+      - path: Crisp/Models/BrightnessNits.swift
+      - path: Crisp/Utilities/BrightnessBoostMath.swift
       - path: Crisp/Models/DisplayPreset.swift
       - path: Crisp/Models/CrispVirtualDisplayIdentity.swift
       - path: Crisp/Models/GammaAdjustment.swift
@@ -95,7 +92,6 @@ targets:
       - path: Crisp/Models/DisplayRotation.swift
       - path: Crisp/Models/ArrangementSnap.swift
       - path: Crisp/Models/DebugReport.swift
-      - path: Crisp/Models/KeepAwakeDuration.swift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.crisp.tests

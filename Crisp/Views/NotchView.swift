@@ -21,19 +21,29 @@ struct NotchView: View {
         display.isBuiltin && DisplayModeGeometry.isNotchedPanelAspect(nativeAspect)
     }
 
-    /// Hidden = the current mode is one of the 16:10 letterboxed sizes.
+    /// The monitor this panel mirrors (MirrorService.physicalMirrorSource): its mode is then the
+    /// monitor's 16:9 one, which read as "notch hidden", and switching it reshaped both screens.
+    private var mirroredSource: CGDirectDisplayID? {
+        MirrorService.shared.physicalMirrorSource(for: display.displayID)
+    }
+
+    /// Hidden = the current mode is one of the 16:10 letterboxed sizes (never while mirroring).
     private var isNotchHidden: Bool {
-        guard let mode = display.currentDisplayMode else { return false }
+        guard mirroredSource == nil, let mode = display.currentDisplayMode else { return false }
         return !DisplayModeGeometry.matchesNativeAspect(width: mode.width, height: mode.height,
                                                         nativeAspect: nativeAspect)
     }
 
     var body: some View {
         if hasNotch {
+            let source = mirroredSource
             SettingSwitchRow(inForm: inForm, icon: isNotchHidden ? "eye.slash" : "eye", color: .teal,
                              label: "Hide Notch Area",
+                             detail: source.map {
+                                 Text("Not while this screen mirrors \(MirrorService.shared.displayName($0)): it shows that screen's picture")
+                             },
                              isOn: Binding(get: { isNotchHidden }, set: { setNotchHidden($0) }),
-                             disabled: isSwitching)
+                             disabled: isSwitching || source != nil)
         }
     }
 
@@ -41,7 +51,7 @@ struct NotchView: View {
     /// HiDPI and width (nearest width as fallback for the 16:10-only sizes),
     /// same refresh rate and ProMotion/fixed choice.
     private func setNotchHidden(_ hide: Bool) {
-        guard !isSwitching, hide != isNotchHidden,
+        guard !isSwitching, mirroredSource == nil, hide != isNotchHidden,
               let current = display.currentDisplayMode else { return }
         let aspect = nativeAspect
         let target = display.availableModes

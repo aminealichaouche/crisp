@@ -24,4 +24,30 @@ enum BrightnessKeySteps {
         let target = up ? (index + epsilon).rounded(.down) + 1 : (index - epsilon).rounded(.up) - 1
         return target * step
     }
+
+    /// Presses across the boost range (100% to Extra Brightness's maximum).
+    static let boostStops = 5.0
+
+    /// Every stop the keys land on from 0 to `maximum`, as fractions of `maximum`: sixteen up to
+    /// 100%, then the five of the boost range. The banner draws its dots here.
+    static func stopFractions(maximum: Double) -> [Double] {
+        guard maximum > 100 else { return (0...Int(stops)).map { Double($0) / stops } }
+        let normal = (0...Int(stops)).map { Double($0) * step }
+        let boost = (1...Int(boostStops)).map { 100 + Double($0) * (maximum - 100) / boostStops }
+        return (normal + boost).map { $0 / maximum }
+    }
+
+    /// Steps above 100%, toward `maximum` (Extra Brightness): five presses cover the boost
+    /// range (four times as many with `fine`), against sixteen for 0...100, so it is quick to cross.
+    /// At or below 100 (or with no boost range) it is the plain next(from:up:fine:).
+    static func next(from value: Double, up: Bool, fine: Bool = false, maximum: Double) -> Double {
+        let epsilon = 0.001
+        guard maximum > 100, up ? value >= 100 - epsilon : value > 100 + epsilon else {
+            return next(from: value, up: up, fine: fine)
+        }
+        let boostStep = (maximum - 100) / (fine ? boostStops * 4 : boostStops)
+        let index = (value - 100) / boostStep
+        let target = up ? (index + epsilon).rounded(.down) + 1 : (index - epsilon).rounded(.up) - 1
+        return 100 + target * boostStep
+    }
 }

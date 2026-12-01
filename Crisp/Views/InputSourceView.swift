@@ -120,6 +120,6 @@ private extension View {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.leading, 24)
             .padding(.trailing, 12)
-            .padding(.vertical, 3)
+            .padding(.vertical, 2)
     }
 }

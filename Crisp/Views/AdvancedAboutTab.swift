@@ -2,8 +2,8 @@ import AppKit
 import OSLog
 import SwiftUI
 
-/// Advanced Settings > About: what Crisp is, its version, an update check, a debug report
-/// for bug reports, and the donation links (the panel's Support Crisp row has the same).
+/// Advanced Settings > About: what Crisp is, its version, a debug report
+/// for bug reports, and the license.
 struct AdvancedAboutTab: View {
     @EnvironmentObject var displayManager: DisplayManager
     @State private var copying = false
@@ -20,7 +20,7 @@ struct AdvancedAboutTab: View {
             Text(verbatim: "Crisp")
                 .font(.title.bold())
                 .padding(.top, 8)
-            Text("Version \(UpdateService.shared.currentVersion)")
+            Text("Version \(AppVersion.current)")
                 .foregroundStyle(.secondary)
                 .padding(.top, 2)
             VStack(spacing: 2) {
@@ -30,7 +30,6 @@ struct AdvancedAboutTab: View {
             .padding(.top, 14)
 
             HStack(spacing: 8) {
-                Button("Check for Updates…") { UpdateService.shared.installUpdate() }
                 Button(copied ? "Copied" : copying ? "Copying…" : "Copy Debug Info") { copyDebugInfo() }
                     .disabled(copying)
             }
@@ -39,25 +38,6 @@ struct AdvancedAboutTab: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .padding(.top, 6)
-
-            Text("Crisp is free. Donations keep it signed and notarized:")
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .padding(.top, 22)
-            HStack(spacing: 6) {
-                if SupportRow.prefersChinese {
-                    Link(SupportRow.afdianTitle, destination: URL(string: SupportRow.afdian)!).handCursor()
-                    Text(verbatim: "·").foregroundStyle(.secondary)
-                }
-                Link(destination: URL(string: SupportRow.kofi)!) { Text(verbatim: "Ko-fi") }.handCursor()
-                Text(verbatim: "·").foregroundStyle(.secondary)
-                Link(destination: URL(string: SupportRow.github)!) { Text(verbatim: "GitHub Sponsors") }.handCursor()
-                if !SupportRow.prefersChinese {
-                    Text(verbatim: "·").foregroundStyle(.secondary)
-                    Link(SupportRow.afdianTitle, destination: URL(string: SupportRow.afdian)!).handCursor()
-                }
-            }
-            .padding(.top, 4)
 
             HStack(spacing: 4) {
                 Text(verbatim: "© 2026 Didrik Galteland ·")
@@ -83,12 +63,13 @@ struct AdvancedAboutTab: View {
     private func copyDebugInfo() {
         copying = true
         let displays = displayManager.displays.map(DebugInfo.display)
+        let settings = DebugInfo.settings(displayManager.displays)
         Task {
             // Reading the log takes about 2 s (measured), so it runs off the main thread.
             let log = await Task.detached { DebugInfo.recentLog() }.value
-            let text = DebugReport.text(crisp: UpdateService.shared.currentVersion,
+            let text = DebugReport.text(crisp: AppVersion.current,
                                         macOS: ProcessInfo.processInfo.operatingSystemVersionString,
-                                        mac: DebugInfo.macModel(), displays: displays,
+                                        mac: DebugInfo.macModel(), displays: displays, settings: settings,
                                         log: log.lines, allRuns: log.allRuns)
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
@@ -109,6 +90,23 @@ private enum DebugInfo {
         }
         return DebugReport.Display(name: display.name, isBuiltin: display.isBuiltin, isMain: display.isMain,
                                    vendor: display.vendorNumber, model: display.modelNumber, mode: mode)
+    }
+
+    /// The settings that change how Extra Brightness works: with Automatically adjust brightness
+    /// off, the built-in boosts through the overlay (BrightnessBoostMath.builtinUsesColorTable).
+    @MainActor
+    static func settings(_ displays: [DisplayInfo]) -> [String] {
+        var lines: [String] = []
+        if let builtin = displays.first(where: \.isBuiltin) {
+            let boost = BrightnessBoostService.shared
+            if let on = BrightnessService.shared.autoBrightnessEnabled(for: builtin.displayID) {
+                lines.append("Automatically adjust brightness: \(on ? "on" : "off")")
+            }
+            lines.append("Extra Brightness: \(boost.isEnabled(for: builtin) ? "on" : "off"), "
+                         + (boost.usesColorTable(for: builtin.displayID) ? "color table" : "overlay"))
+        }
+        lines.append("Low Power Mode: \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off")")
+        return lines
     }
 
     /// The model identifier and chip, as the bug template asks: "Mac16,1, Apple M4 Pro".

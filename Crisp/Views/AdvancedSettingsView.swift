@@ -1,3 +1,4 @@
+import ApplicationServices
 import SwiftUI
 
 // The three tabs of the Advanced Settings window (AdvancedSettingsWindowController).
@@ -12,6 +13,16 @@ struct AdvancedGeneralTab: View {
     @ObservedObject private var autoBrightness = AutoBrightnessService.shared
     @EnvironmentObject var displayManager: DisplayManager
     @State private var cliInstalled = CrispctlInstaller.isInstalled
+    @ObservedObject private var signing = CodeSigningService.shared
+    /// Mirrors BrightnessBoostService.colorTableKey so the switch redraws when flipped.
+    @State private var colorTableMethod = BrightnessBoostService.builtinUsesColorTable
+    /// Why Launch at Login did not take, shown under its switch.
+    @State private var loginProblem: String?
+    /// Accessibility for the brightness keys; re-read every second while this tab shows.
+    @State private var keysAllowed = AXIsProcessTrusted()
+    /// The built-in's Automatically adjust brightness is off, so the color table cannot boost
+    /// (BrightnessBoostMath.builtinUsesColorTable); re-read with keysAllowed.
+    @State private var builtinAutoBrightnessOff = false
 
     private var physicalDisplays: [DisplayInfo] {
         displayManager.displays.filter { !VirtualDisplayService.shared.isVirtualDisplay($0.displayID) }
@@ -53,12 +64,35 @@ struct AdvancedGeneralTab: View {
                     set: { newValue in
                         if newValue { LaunchService.shared.enable() } else { LaunchService.shared.disable() }
                         settings.launchAtLogin = LaunchService.shared.isEnabled
+                        loginProblem = LaunchService.shared.lastProblem
                     }
                 ))
+                if let loginProblem {
+                    Text(loginProblem).font(.subheadline).foregroundStyle(.orange)
+                }
             }
             Section("Brightness") {
+                CenteredToggle(title: "Extra Brightness in Mission Control",
+                               detail: Text("Boosts the built-in through its color table, which stays on in Mission Control and App Exposé. Off uses the screen overlay, slightly more accurate in color"),
+                               isOn: Binding(
+                                   get: { colorTableMethod },
+                                   set: { on in
+                                       UserDefaults.standard.set(on, forKey: BrightnessBoostService.colorTableKey)
+                                       BrightnessBoostService.shared.builtinMethodChanged()
+                                       colorTableMethod = on
+                                   }))
+                if colorTableMethod && builtinAutoBrightnessOff {
+                    CenteredRow(title: "Automatically Adjust Brightness Is Off",
+                                detail: Text("Until it is on, Extra Brightness uses the screen overlay, which goes away in App Exposé: without it, macOS adds no light past white through the color table")) {
+                        Button("Open Displays…") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.Displays-Settings") {
+                                NSWorkspace.shared.open(url)
+                            }
+                        }
+                    }
+                }
                 if showsAutoBrightness {
-                    CenteredToggle(title: "Auto Brightness",
+                    CenteredToggle(title: "Sync External Brightness",
                                    detail: Text("External displays follow the built-in display's brightness"),
                                    isOn: $autoBrightness.isEnabled)
                     if autoBrightness.isEnabled {
@@ -67,7 +101,12 @@ struct AdvancedGeneralTab: View {
                                        isOn: $autoBrightness.relativeMode)
                     }
                 }
-                Toggle("Show Combined Brightness", isOn: $settings.showCombinedBrightness)
+                CenteredToggle(title: "Show Combined Brightness",
+                               detail: autoBrightness.isEnabled
+                                   ? Text("Not needed while Sync External Brightness moves them together")
+                                   : Text("One more slider that moves every display together"),
+                               isOn: $settings.showCombinedBrightness)
+                    .disabled(autoBrightness.isEnabled)
                 if (settings.showCombinedBrightness || autoBrightness.isEnabled) && physicalDisplays.count > 1 {
                     CenteredToggle(title: "Match brightness by luminance",
                                    detail: Text("Matched by each display's rated nits"),
@@ -116,15 +155,43 @@ struct AdvancedGeneralTab: View {
                 }
             }
             Section("Menu Bar") {
+                Toggle("Show Brightness in Nits", isOn: $settings.showBrightnessNits)
+                Toggle("Show Resolution Slider", isOn: $settings.showResolutionSlider)
                 if showsSwitches {
                     CenteredToggle(title: "Show Connection Switches",
                                    detail: Text("A switch on each display row that disconnects it"),
                                    isOn: $settings.showConnectionSwitches)
                 }
-                if !KeepAwakeService.isDisabledByPolicy {
-                    CenteredToggle(title: "Keep Awake in Menu Bar",
-                                   detail: Text("Click the cup to turn Keep Awake on or off, right-click it for a time limit"),
-                                   isOn: $settings.showKeepAwakeInMenuBar)
+            }
+            Section("Setup") {
+                CenteredRow(title: "Crisp Code Signing", detail: signingDetail) {
+                    if signing.busy != nil {
+                        ProgressView().controlSize(.small)
+                    } else if signing.copyChangedOnDisk || signing.signedElsewhere {
+                        EmptyView()  // nothing to do here: reopen Crisp, or keep the builder's signature
+                    } else if signing.appSigned {
+                        Button("Remove") { signing.remove() }
+                    } else {
+                        Button(signing.identity == nil ? "Set Up" : "Sign This Copy") { signing.setUp() }
+                            .disabled(!signing.isAvailable)
+                    }
+                }
+                if let note = signing.note {
+                    Text(note).font(.subheadline).foregroundStyle(.orange)
+                }
+                CenteredRow(title: "Brightness Keys", detail: Text(keysAllowed
+                    ? "Allowed: the keys reach every display, and F2 continues into Extra Brightness"
+                    : "Needs Accessibility access. Set up App Signing first, so the permission lasts")) {
+                    if keysAllowed {
+                        Label("Allowed", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(.green)
+                            .labelStyle(.titleAndIcon)
+                    } else {
+                        Button("Allow…") { BrightnessKeyService.requestAccess() }
+                    }
+                }
+                CenteredRow(title: "Welcome", detail: Text("The first-start pages, with App Signing and the brightness keys")) {
+                    Button("Show Welcome Again") { WelcomeWindowController.shared.show() }
                 }
             }
             if CrispctlInstaller.isAvailable {
@@ -141,11 +208,43 @@ struct AdvancedGeneralTab: View {
         }
         .formStyle(.grouped)
         .scrollDisabled(true)  // the window's scroll view scrolls; this one took the wheel
+        // No notification exists for an Accessibility grant: check while the tab is up.
+        .task {
+            while !Task.isCancelled {
+                let allowed = AXIsProcessTrusted()
+                if allowed && !keysAllowed { BrightnessKeyService.shared.start() }
+                keysAllowed = allowed
+                builtinAutoBrightnessOff = displayManager.displays.first(where: \.isBuiltin).map {
+                    BrightnessService.shared.autoBrightnessEnabled(for: $0.displayID) == false
+                } ?? false
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+        }
         .onAppear {
+            signing.refresh()
             cliInstalled = CrispctlInstaller.isInstalled
             settings.launchAtLogin = LaunchService.shared.isEnabled  // may change in System Settings
         }
         .frame(maxWidth: .infinity)  // the window sets the width, scroll bar included
+    }
+}
+
+extension AdvancedGeneralTab {
+    /// Where App Signing stands, in words.
+    fileprivate var signingDetail: Text {
+        if let busy = signing.busy { return Text(busy) }
+        if signing.copyChangedOnDisk {
+            return Text("This copy of Crisp was replaced or removed while it was open: quit Crisp and open it again from Applications")
+        }
+        if signing.signedElsewhere {
+            return Text("Signed on the Mac that built this copy, so macOS keeps the brightness keys' permission across its updates. Nothing to set up here")
+        }
+        if signing.appSigned {
+            return Text("Set up: macOS keeps the brightness keys' permission from one build to the next")
+        }
+        if !signing.isAvailable { return Text("Install Crisp with make install to set it up") }
+        if signing.identity != nil { return Text("Set up on this Mac, but this copy of Crisp is not signed with it yet") }
+        return Text("Not set up: macOS forgets the brightness keys' permission after each build")
     }
 }
 

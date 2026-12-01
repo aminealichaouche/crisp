@@ -54,7 +54,7 @@ struct ShortcutRecorderRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.leading, leadingInset)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
         .menuRowHover(isHovered)
         .contentShape(Rectangle())
         .onTapGesture {

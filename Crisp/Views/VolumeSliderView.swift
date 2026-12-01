@@ -11,28 +11,29 @@ struct VolumeSliderView: View {
     @State private var isDragging: Bool = false
 
     var body: some View {
-        HStack(spacing: 8) {
-            BrightnessStepButton(systemName: "speaker.fill") { step(-volumeStep) }
+        VStack(spacing: 2) {
+            PanelSliderHeader(title: "Volume", value: "\(Int(localVolume.rounded()))%")
+            HStack(spacing: 8) {
+                PanelSliderGlyph(systemName: "speaker.wave.2.fill")
 
-            Slider(value: $localVolume, in: 0...100) { editing in
-                isDragging = editing
-                if !editing {
-                    VolumeService.shared.setVolume(localVolume, for: display)
+                Slider(value: $localVolume, in: 0...100) { editing in
+                    isDragging = editing
+                    if !editing {
+                        VolumeService.shared.setVolume(localVolume, for: display)
+                    }
+                }
+                // Same size as the brightness slider above it (docs/ui-notes.md).
+                .panelSliderSize()
+                .accessibilityLabel("Speaker volume")
+                .accessibilityValue("\(Int(localVolume))%")
+                .onChange(of: localVolume) { _, newValue in
+                    guard isDragging else { return }
+                    VolumeService.shared.setVolume(newValue, for: display)
                 }
             }
-            // Same size as the brightness slider above it (docs/ui-notes.md).
-            .controlSize(SystemLook.isMacOS27OrLater ? .regular : .small)
-            .accessibilityLabel("Speaker volume")
-            .accessibilityValue("\(Int(localVolume))%")
-            .onChange(of: localVolume) { _, newValue in
-                guard isDragging else { return }
-                VolumeService.shared.setVolume(newValue, for: display)
-            }
-
-            BrightnessStepButton(systemName: "speaker.wave.3.fill") { step(volumeStep) }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 2)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
         .task(id: display.displayID) { localVolume = display.volume }
         .onChange(of: display.volume) { _, newValue in
             // External change (volume keys, a probe adopting the OSD level).
@@ -40,13 +41,6 @@ struct VolumeSliderView: View {
                 localVolume = newValue
             }
         }
-    }
-
-    /// Volume change per tap of the speaker buttons, matching the volume keys' step.
-    private var volumeStep: Double { 100.0 / 16.0 }
-
-    private func step(_ delta: Double) {
-        VolumeService.shared.setVolume(display.volume + delta, for: display)
     }
 }
 
@@ -88,25 +82,26 @@ struct CombinedVolumeSliderView: View {
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            BrightnessStepButton(systemName: "speaker.fill") { step(-volumeStep) }
+        VStack(spacing: 2) {
+            PanelSliderHeader(title: "Volume", value: "\(Int(localVolume.rounded()))%")
+            HStack(spacing: 8) {
+                PanelSliderGlyph(systemName: "speaker.wave.2.fill")
 
-            Slider(value: $localVolume, in: 0...100) { editing in
-                isDragging = editing
-                if !editing { setAll(localVolume) }
+                Slider(value: $localVolume, in: 0...100) { editing in
+                    isDragging = editing
+                    if !editing { setAll(localVolume) }
+                }
+                .panelSliderSize()
+                .accessibilityLabel("Combined speaker volume")
+                .accessibilityValue("\(Int(localVolume))%")
+                .onChange(of: localVolume) { _, newValue in
+                    guard isDragging else { return }
+                    setAll(newValue)
+                }
             }
-            .controlSize(SystemLook.isMacOS27OrLater ? .regular : .small)
-            .accessibilityLabel("Combined speaker volume")
-            .accessibilityValue("\(Int(localVolume))%")
-            .onChange(of: localVolume) { _, newValue in
-                guard isDragging else { return }
-                setAll(newValue)
-            }
-
-            BrightnessStepButton(systemName: "speaker.wave.3.fill") { step(volumeStep) }
+            .padding(.horizontal, 12)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 4)
+        .padding(.bottom, 4)
         .background {
             // Follows the displays' volume (keys, per-display sliders) while idle.
             ForEach(displays) { display in
@@ -116,14 +111,6 @@ struct CombinedVolumeSliderView: View {
             }
         }
         .onAppear { localVolume = averageVolume }
-    }
-
-    /// Same step as the per-display buttons and the volume keys.
-    private var volumeStep: Double { BrightnessKeySteps.step }
-
-    private func step(_ delta: Double) {
-        localVolume = max(0, min(100, averageVolume + delta))
-        setAll(localVolume)
     }
 
     private func setAll(_ volume: Double) {

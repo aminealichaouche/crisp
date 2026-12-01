@@ -12,6 +12,14 @@ final class MenuPanel: NSPanel {
     var onCancel: (() -> Void)?
     override var canBecomeKey: Bool { true }
     override func cancelOperation(_ sender: Any?) { onCancel?() }
+
+    /// Only text entry takes the keyboard here. With keyboard navigation on in macOS, a clicked
+    /// switch or slider kept focus: it drew the focus ring over the glass, and Space flipped
+    /// the switch under it (a stray key turned Extra Brightness off). Clicks still work.
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        if let control = responder as? NSControl, !(control is NSTextField) { return false }
+        return super.makeFirstResponder(responder)
+    }
 }
 
 @MainActor
@@ -48,9 +56,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     /// open panel asks for the same light, so both are read together.
     private var bannerLightsStatusItem = false
     /// Drives the menu-bar Keep Awake indicator (keep-awake indicator).
-    private var keepAwakeCancellable: AnyCancellable?
-    private var keepAwakeBadge: NSView?
-    private var keepAwakeItem: KeepAwakeStatusItem?
     private var panel: MenuPanel?
     /// The panel is NEVER ordered out once warmed: taking the backdrop surface
     /// off screen replays WindowServer's materialize bloom. Hidden = alpha 0 +
@@ -228,10 +233,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.warmPanel()
         }
 
-        // Start Sparkle's background update scheduler; a found update surfaces
-        // as the panel's Update row (see UpdateService).
-        _ = UpdateService.shared
-
+        // The welcome on a first start, or back on its setup page after the relaunch App Signing does.
+        CodeSigningService.shared.refresh()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            WelcomeWindowController.shared.showIfNeeded()
+        }
     }
 
     /// One-shot re-sync of everything that can drift while the panel is closed
@@ -334,9 +340,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         // carrying the same symbol, which a fixed length cannot follow.
         let length = SystemLook.isMacOS27OrLater ? NSStatusItem.variableLength : NSStatusItem.squareLength
         let item = NSStatusBar.system.statusItem(withLength: length)
-        // Not "display": that's the native Displays module icon, two identical
-        // icons in the menu bar is confusing. Screen-with-sparkles keeps the vibe.
-        let icon = NSImage(systemSymbolName: "sparkles.tv", accessibilityDescription: "Crisp")
+        // Apple's "display" symbol, the same glyph as the native Displays menu bar item.
+        let icon = NSImage(systemSymbolName: "display", accessibilityDescription: "Crisp")
         icon?.isTemplate = true
         item.button?.image = icon
         // Action stays wired for accessibility (AXPress); real clicks are
@@ -384,56 +389,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 case .brightness, .eject:
                     let target = fraction * display.maxBrightness
                     display.brightness = target
-                    Task { await BrightnessService.shared.setBrightness(target, for: display) }
+                    Task {
+                        await BrightnessService.shared.setBrightness(target, for: display)
+                        try? await Task.sleep(nanoseconds: 150_000_000)   // the backlight's reading catches up
+                        BrightnessHUDService.shared.refreshNits(for: display, brightness: target)
+                    }
                 }
             }
         }
-
-        // Small dot on the icon shows Keep Awake is on, at a glance. (keep-awake indicator)
-        updateStatusIcon(active: KeepAwakeService.shared.isActive, animated: false)
-        // The cup (#266) already says Keep Awake is on, so the dot hides while it shows.
-        keepAwakeCancellable = KeepAwakeService.shared.$isActive
-            .combineLatest(SettingsService.shared.$showKeepAwakeInMenuBar)
-            .sink { [weak self] active, cup in self?.updateStatusIcon(active: active && !cup, animated: true) }
-        keepAwakeItem = KeepAwakeStatusItem()
-    }
-
-    /// Fades a small orange dot in/out over the (unchanged) menu-bar icon to reflect Keep Awake.
-    /// Only the dot animates; the base symbol stays put. (keep-awake indicator)
-    private func updateStatusIcon(active: Bool, animated: Bool) {
-        guard let button = statusItem?.button else { return }
-        let badge = keepAwakeBadge ?? makeKeepAwakeBadge(on: button)
-        keepAwakeBadge = badge
-        let target: CGFloat = active ? 1 : 0
-        guard animated else { badge.alphaValue = target; return }
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.25
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            badge.animator().alphaValue = target
-        }
-    }
-
-    /// A small orange dot pinned to the icon's bottom-right corner, layer-backed so its alpha can
-    /// animate. Starts hidden (alpha 0); updateStatusIcon fades it in when Keep Awake turns on.
-    /// (keep-awake indicator)
-    private func makeKeepAwakeBadge(on button: NSStatusBarButton) -> NSView {
-        let d: CGFloat = 6
-        let dot = NSView()
-        dot.wantsLayer = true
-        dot.layer?.backgroundColor = NSColor.systemOrange.cgColor
-        dot.layer?.cornerRadius = d / 2
-        dot.alphaValue = 0
-        dot.translatesAutoresizingMaskIntoConstraints = false
-        button.addSubview(dot)
-        // Pinned to the centred icon, not the button: the macOS 27 button is wider and taller.
-        let icon = button.image?.size ?? .zero
-        NSLayoutConstraint.activate([
-            dot.widthAnchor.constraint(equalToConstant: d),
-            dot.heightAnchor.constraint(equalToConstant: d),
-            dot.trailingAnchor.constraint(equalTo: button.centerXAnchor, constant: icon.width / 2 + 1),
-            dot.bottomAnchor.constraint(equalTo: button.centerYAnchor, constant: icon.height / 2 + 1)
-        ])
-        return dot
     }
 
     private var isWarmed = false
@@ -583,15 +546,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         for (index, display) in vis.enumerated() {
             let id = display.displayID
             let uuid = display.displayUUID
+            let modeC = DisplayModeController(display: display, displayManager: dm)
             let dhead = block("dhead-\(uuid)") {
-                DisplayHeaderBlock(display: display, isFirst: index == 0, state: state)
+                DisplayHeaderBlock(display: display, modeController: modeC, isFirst: index == 0, state: state)
             }
             dhead.liveInFlight = true   // display row chevron
             blocks.append(dhead)
             // Split so every dropdown is its own block: the canvas clips content
             // rendered once at natural height (the 120Hz fix; docs/panel-resize.md).
             // Each detail block paints its shaded band on the clip layer (banded).
-            let modeC = DisplayModeController(display: display, displayManager: dm)
             let profC = DisplayProfileController(display: display)
             let detailOpen = { state.expandedDisplayIDs.contains(id) }
             func detail<V: View>(_ sub: String, isOpen: @escaping () -> Bool,
@@ -599,9 +562,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                                  @ViewBuilder _ content: () -> V) -> PanelBlock {
                 detailBlock("\(sub)-\(uuid)", isOpen: isOpen, live: live, content)
             }
-            blocks.append(detail("dgroup-picture", isOpen: detailOpen) {
-                GroupHeaderBlock(title: "Picture")
-            })
+            // One plain list of rows, no group headers (as in BetterDisplay's menu).
             blocks.append(detail("dres-head", isOpen: detailOpen, live: true) {
                 ResolutionHeadBlock(controller: modeC, state: state)
             })
@@ -628,9 +589,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             blocks.append(detail("dmode-tail", isOpen: detailOpen) {
                 ModeTailBlock(controller: modeC)
             })
-            blocks.append(detail("dgroup-color", isOpen: detailOpen) {
-                GroupHeaderBlock(title: "Color")
-            })
             blocks.append(detail("dprof-head", isOpen: detailOpen, live: true) {
                 ProfileHeadBlock(controller: profC, state: state)
             })
@@ -650,6 +608,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             blocks.append(detail("dmid", isOpen: detailOpen) {
                 DetailMiddleBlock(display: display)
             })
+            blocks += mirrorBlocks(display, detailOpen: detailOpen)
             blocks.append(detail("dinput-head", isOpen: detailOpen, live: true) {
                 InputHeadBlock(display: display, state: state)
             })
@@ -661,42 +620,53 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             blocks.append(detail("dtail", isOpen: detailOpen) {
                 DetailTailBlock(display: display)
             })
+            // Ends the section: opens the options above it, and rides below them once open.
+            let lip = block("dlip-\(uuid)") { DisplayLipBlock(display: display, state: state) }
+            lip.liveInFlight = true   // chevron flips
+            blocks.append(lip)
         }
         blocks.append(block("reconnect") { ReconnectDisplaysSection() })
         let visCount = vis.count
-        let combinedShown = { settings.showCombinedBrightness && visCount > 1 }
+        // Not while Sync External Brightness is on: the externals already follow the built-in.
+        let combinedShown = {
+            settings.showCombinedBrightness && visCount > 1 && !AutoBrightnessService.shared.isEnabled
+        }
         blocks.append(block("combinedHeader", isOpen: { combinedShown() || CombinedVolumeBlock.isShown(vis) }) { CombinedHeaderBlock() })
         blocks.append(block("combined", isOpen: combinedShown) { CombinedBrightnessView(displays: vis) })
         blocks.append(block("combinedVolume", isOpen: { CombinedVolumeBlock.isShown(vis) }) { CombinedVolumeBlock(displays: vis) })
+        // Settings first: its section sits above Tools, so Quit Crisp stays the last row.
+        blocks.append(block("settingshead", isOpen: { state.showSettings }) {
+            PanelSectionPill(icon: "gearshape", title: "Settings") { state.showSettings = false }
+        })
+        blocks.append(block("settingsrows", isOpen: { state.showSettings }) {
+            // The panel stays open on a click inside it and sits above normal windows,
+            // so close it first.
+            SettingsView(openAdvancedSettings: { [weak self] in
+                self?.closePanel()
+                self?.advancedSettings.show()
+            })
+        })
+        blocks.append(block("settingslip", isOpen: { state.showSettings }) {
+            PanelLip(isExpanded: true) { state.showSettings = false }
+        })
+
+        // Tools, below Settings so Quit Crisp ends the panel. Both open from the footer's
+        // buttons (three dots, gear), each under a pill heading and closed by its lip.
+        blocks.append(block("toolshead", isOpen: { state.showTools }) {
+            PanelSectionPill(icon: "ellipsis", title: "Tools") { state.showTools = false }
+        })
+        // Dark Mode, Night Shift and True Tone open with the rest of Tools.
         if CoreBrightnessService.shared.darkModeAvailable
             || CoreBrightnessService.shared.nightShiftAvailable
             || CoreBrightnessService.shared.trueToneAvailable {
-            blocks.append(block("effects") { ScreenEffectsView() })
+            blocks.append(block("effects", isOpen: { state.showTools }) { ScreenEffectsView() })
         }
-        blocks.append(block("presets") {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionDivider()
-                SectionHeader(title: "Presets")
-                PresetListView()
-            }
-        })
-        let toolshead = block("toolshead") {
-            VStack(alignment: .leading, spacing: 0) {
-                SectionDivider()
-                ExpandableRowStateful(icon: "wrench.and.screwdriver.fill", iconActive: false,
-                                      label: "Tools", state: state, key: \.showTools)
-            }
-        }
-        toolshead.liveInFlight = true
-        blocks.append(toolshead)
-        blocks += keepAwakeBlocks()
         let toolsA = block("toolsA", isOpen: { state.showTools }) {
             VStack(alignment: .leading, spacing: 0) {
                 EdgeCrossingRow()
                 ExpandableRowStateful(icon: "display.2", iconActive: false,
                                       label: "Virtual Displays", state: state, key: \.showVirtualDisplays)
             }
-            .padding(.leading, 8)
         }
         toolsA.liveInFlight = true   // Virtual Displays chevron
         blocks.append(toolsA)
@@ -705,14 +675,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self?.closePanel()
                 self?.advancedSettings.show(tab: AdvancedSettingsWindowController.virtualDisplaysTab)
             })
-                .padding(.leading, 16)
+                .padding(.leading, 8)
         })
         let toolsB = block("toolsB", isOpen: { [weak dm] in
             state.showTools && (dm?.displays.count ?? 0) > 1
         }) {
             ExpandableRowStateful(icon: "rectangle.3.offgrid", iconActive: false,
                                   label: "Arrange Displays", state: state, key: \.showArrangement)
-                .padding(.leading, 8)
         }
         toolsB.liveInFlight = true
         blocks.append(toolsB)
@@ -720,26 +689,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             state.showTools && state.showArrangement && (dm?.displays.count ?? 0) > 1
         }) {
             ArrangementView()
-                .padding(.leading, 8)
         })
-        let settingshead = block("settingshead") {
-            ExpandableRowStateful(icon: "gearshape.fill", iconActive: false,
-                                  label: "Settings", state: state, key: \.showSettings)
-        }
-        settingshead.liveInFlight = true
-        blocks.append(settingshead)
-        blocks.append(block("settingsrows", isOpen: { state.showSettings }) {
-            // The panel stays open on a click inside it and sits above normal windows,
-            // so close it first.
-            SettingsView(openAdvancedSettings: { [weak self] in
-                self?.closePanel()
-                self?.advancedSettings.show()
-            })
-            .padding(.leading, 8)
+        blocks.append(block("toolsquit", isOpen: { state.showTools }) { QuitRow() })
+        blocks.append(block("toolslip", isOpen: { state.showTools }) {
+            PanelLip(isExpanded: true) { state.showTools = false }
         })
-        blocks.append(block("update") { UpdateBlockView() })
-
-        let footer = block("footer") { PanelFooterBlock() }
+        let footer = block("footer") { PanelFooterBlock(state: state) }
         canvas.setBlocks(blocks, footer: footer)
         canvas.snapToTargets()
     }
@@ -761,7 +716,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             Task { @MainActor in self?.canvas.refreshAppearance() }
         }
         let settings = SettingsService.shared
-        for setting in [settings.$showCombinedBrightness, settings.$showCombinedVolume, settings.$showVolumeSliders] {
+        for setting in [settings.$showCombinedBrightness, settings.$showCombinedVolume, settings.$showVolumeSliders,
+                        settings.$showResolutionSlider, AutoBrightnessService.shared.$isEnabled] {
             setting
                 .dropFirst()
                 .sink { [weak self] _ in self?.canvas.requestApply() }
@@ -794,10 +750,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 DispatchQueue.main.async { self.displayManager.pendingResolutionExpandUUID = nil }
             }
             .store(in: &canvasCancellables)
-        NotificationCenter.default.publisher(for: .crispPanelDidClose)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.sectionState.collapseAll() }
-            .store(in: &canvasCancellables)
+        // Sections stay as they were left when the panel closes: it reopens the same way.
     }
 
     /// True while the pointer sits over Crisp's own status item: presses there
@@ -906,18 +859,26 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         canvas.refreshAppearance()
 
         p.ignoresMouseEvents = false
-        // First open only: fade in briefly so one-time on-screen costs (Liquid
-        // Glass materialize bloom, first rasterization) play under the fade
-        // rather than glitching in visibly. Later opens stay instant.
-        let appearDuration: TimeInterval = hasShownOnce ? 0 : 0.12
+        // Opens like the Wakeful menu: a 0.18 s ease-out fade while it slides the last
+        // 6 pt down into place (no slide with Reduce Motion). The fade also covers the
+        // first open's one-time costs (Liquid Glass materialize bloom, first raster).
+        // Only the origin moves, never the size (the static-window rule above). A panel
+        // still fading out is picked up where it is instead of restarting.
         hasShownOnce = true
+        let target = p.frame.origin
+        if p.alphaValue == 0 && !Self.reduceMotion {
+            p.setFrameOrigin(NSPoint(x: target.x, y: target.y + Self.panelSlideDistance))
+        }
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = appearDuration
+            ctx.duration = 0.18
             ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
             p.animator().alphaValue = 1
+            p.animator().setFrameOrigin(target)
         }
         p.orderFrontRegardless()
         p.makeKey()
+        // Open with nothing focused, like a menu (and the Wakeful menu).
+        _ = p.makeFirstResponder(nil)
         isPanelShown = true
         // The panel carries brightness and volume on its own sliders, so the
         // OSD stays away while it is open.
@@ -980,6 +941,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
+    /// How far the panel slides while it opens and closes (the Wakeful menu's distance).
+    private static let panelSlideDistance: CGFloat = 6
+
+    private static var reduceMotion: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+
     private func closePanel() {
         guard let p = panel, isPanelShown else { return }
         isPanelShown = false
@@ -990,13 +956,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         canvas.parkSpring()
         externalStatePollTask?.cancel()
         externalStatePollTask = nil
-        // Hide with a quick fade, like native menus; never order out (see
-        // isPanelShown comment). Click-through is immediate.
+        // Hide like the Wakeful menu: a 0.12 s ease-in fade sliding 6 pt back up; never
+        // order out (see isPanelShown comment). showPanel repositions it on the next open.
+        // Click-through is immediate.
         p.ignoresMouseEvents = true
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.18
-            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            ctx.duration = 0.12
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
             p.animator().alphaValue = 0
+            if !Self.reduceMotion {
+                p.animator().setFrameOrigin(NSPoint(x: p.frame.minX, y: p.frame.minY + Self.panelSlideDistance))
+            }
         }, completionHandler: { [weak self] in
             // Hidden now: tell the content to collapse its tool/nav sections so the
             // next open is fresh. Skip if the panel was reopened during the fade.
@@ -1025,21 +995,6 @@ extension AppDelegate {
         return b
     }
 
-    /// The Keep Awake row and its list of time limits (#274). Built here, not in
-    /// rebuildBlocksIfNeeded, which is at its length cap.
-    private func keepAwakeBlocks() -> [PanelBlock] {
-        guard !KeepAwakeService.isDisabledByPolicy else { return [] }
-        let state = sectionState
-        let row = PanelBlock(id: "keepawake", host: hostPanelBlock("keepawake") {
-            KeepAwakeRow(state: state).padding(.leading, 8)
-        }, isOpen: { state.showTools })
-        row.liveInFlight = true   // chevron
-        let list = PanelBlock(id: "keepawake-times", host: hostPanelBlock("keepawake-times") {
-            KeepAwakeTimesBlock(state: state).padding(.leading, 8)
-        }, isOpen: { state.showTools && state.showKeepAwakeTimes })
-        return [row, list]
-    }
-
     /// The Rotation row's head and list (#258). Built here, not in rebuildBlocksIfNeeded,
     /// which is at its length cap.
     private func rotationBlocks(_ display: DisplayInfo, detailOpen: @escaping () -> Bool) -> [PanelBlock] {
@@ -1052,6 +1007,20 @@ extension AppDelegate {
             },
             detailBlock("drot-body-\(uuid)", isOpen: listOpen, live: false) {
                 RotationListBlock(controller: controller)
+            }
+        ]
+    }
+
+    /// Mirror Display and its list, in the Connection group above Input.
+    private func mirrorBlocks(_ display: DisplayInfo, detailOpen: @escaping () -> Bool) -> [PanelBlock] {
+        let id = display.displayID, uuid = display.displayUUID, state = sectionState
+        let listOpen = { detailOpen() && state.mirrorOpenIDs.contains(id) }
+        return [
+            detailBlock("dmirror-head-\(uuid)", isOpen: detailOpen, live: true) {
+                MirrorHeadBlock(display: display, state: state)
+            },
+            detailBlock("dmirror-body-\(uuid)", isOpen: listOpen, live: false) {
+                MirrorListBlock(display: display, state: state)
             }
         ]
     }

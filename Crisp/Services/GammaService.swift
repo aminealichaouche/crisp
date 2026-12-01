@@ -1,6 +1,7 @@
 import AppKit
 import CoreGraphics
 @preconcurrency import ColorSync
+import os
 
 extension Notification.Name {
     /// Posted by GammaService.set with the display UUID as the object, so an open
@@ -56,7 +57,9 @@ final class GammaService: @unchecked Sendable {
         for name in names {
             profileObservers.append(DistributedNotificationCenter.default().addObserver(
                 forName: Notification.Name(name), object: nil, queue: .main
-            ) { [weak self] _ in
+            ) { [weak self] note in
+                Logger(subsystem: "com.crisp.app", category: "boost")
+                    .notice("ColorSync profile change (\(note.name.rawValue, privacy: .public)): reapplying Image Adjustment")
                 self?.reapplyAllActive()
             })
         }

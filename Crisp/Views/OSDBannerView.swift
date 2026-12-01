@@ -7,6 +7,13 @@ import SwiftUI
 @MainActor
 final class OSDBannerModel: ObservableObject {
     @Published var title = ""
+    /// Right of the title: the brightness in nits, or empty.
+    @Published var detail = ""
+    /// The level is past 100%, in Extra Brightness: a small sun badge beside the nits, there
+    /// even with the nits readout off.
+    @Published var boosted = false
+    /// Where the dots sit along the track (0...1): the stops the keys land on.
+    @Published var tickFractions = BrightnessKeySteps.stopFractions(maximum: 100)
     @Published var image: OSDImage = .brightness
     @Published var level = 0.0
     /// Whether the pointer is on the capsule. The system HUD grows a knob and
@@ -33,14 +40,35 @@ struct OSDBannerView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(model.title)
-                // Fitted at 2x against the native label; glyphs below stay at 13.
-                // Measured: see docs/osd-notes.md (Label size and position).
-                .font(.system(size: 12.25))
-                // Explicit white at 85 percent, not .primary, which reads too
-                // thin and dull next to the HUD's own label.
-                .foregroundStyle(.white)
-                .lineLimit(1)
+            HStack(spacing: 8) {
+                Text(model.title)
+                    // Fitted at 2x against the native label; glyphs below stay at 13.
+                    // Measured: see docs/osd-notes.md (Label size and position).
+                    .font(.system(size: 12.25))
+                    // Explicit white at 85 percent, not .primary, which reads too
+                    // thin and dull next to the HUD's own label.
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+                HStack(spacing: 3) {
+                    if model.boosted {
+                        Image(systemName: "sun.max.circle.fill")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                            .accessibilityLabel(Text("Extra Brightness"))
+                    }
+                    if !model.detail.isEmpty {
+                        Text(verbatim: model.detail)
+                            .font(.system(size: 12.25))
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1)
+                            .contentTransition(.numericText())
+                    }
+                }
+                .animation(.easeOut(duration: 0.15), value: model.boosted)
+            }
                 // 16 pt (the line box at 13 pt), so the track and glyphs below
                 // land on the HUD's own rows.
                 .frame(height: 16)
@@ -82,6 +110,7 @@ struct OSDBannerView: View {
                        in: 0...1)
                     .controlSize(.small)
                     .tint(.white)
+                    .focusEffectDisabled()
                     // Draws the live slider on macOS 27, where the panel is
                     // not made key; 26 ignores it and needs the key window.
                     .environment(\.controlActiveState, .key)
@@ -121,21 +150,21 @@ struct OSDBannerView: View {
     /// Measured: see docs/osd-notes.md (Track (inactive vs. key window)).
     private static let tickInset: CGFloat = 4.5
 
-    /// The 16 steps the keys move between: 2 pt dots, 6 pt below the track's
-    /// centre line. The pointer takes them away, as it does on the HUD, by
+    /// The steps the keys move between: 2 pt dots, 6 pt below the track's centre line, on the
+    /// same positions the fill uses. Sixteen even steps, or with Extra Brightness sixteen up to
+    /// 100% and five wider ones past it. The pointer takes them away, as it does on the HUD, by
     /// taking the whole resting track away.
     private var ticks: some View {
-        HStack(spacing: 0) {
-            ForEach(0..<17) { tick in
+        GeometryReader { geo in
+            let usable = geo.size.width - 2 * Self.tickInset
+            ForEach(Array(model.tickFractions.enumerated()), id: \.offset) { _, fraction in
                 // macOS 27 draws the dots brighter.
                 // Measured: see docs/osd-notes.md (Track (inactive vs. key window)).
                 Circle().fill(.white.opacity(OSDBannerService.drawsMacOS27Capsule ? 0.19 : 0.11))
                     .frame(width: 2, height: 2)
-                if tick < 16 { Spacer(minLength: 0) }
+                    .position(x: Self.tickInset + usable * fraction, y: geo.size.height / 2 + 6)
             }
         }
-        .padding(.horizontal, Self.tickInset - 1)
-        .offset(y: 6)
     }
 
     /// Eject never reaches this path (BrightnessKeyService sends only

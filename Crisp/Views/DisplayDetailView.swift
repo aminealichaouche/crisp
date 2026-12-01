@@ -118,41 +118,18 @@ struct ImageBodyBlock: View {
     }
 }
 
-/// The plain rows below the dropdown sections.
-/// The detail rows come in groups, each opened by a divider and a header, the way the
-/// Battery and Wi-Fi menus group theirs: Picture, Color, Brightness, Connection.
-struct GroupHeaderBlock: View {
-    let title: String
-    var divider = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            if divider { SectionDivider() }
-            SectionHeader(title: title)
-        }
-        // Alone in a block it would be centered like any narrow block content.
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Ends the Color group, holds the Brightness group, and opens Connection, whose
-/// Input row is a dropdown block of its own.
+/// HDR and Extra Brightness, between the color rows and the Input dropdown (its own block).
 struct DetailMiddleBlock: View {
     @ObservedObject var display: DisplayInfo
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Last in Color, just above Extra Brightness: cause before effect (boost
-            // on an SDR external switches HDR on).
+            // Just above Extra Brightness: cause before effect (boost on an SDR
+            // external switches HDR on).
             HDRToggleView(display: display)
 
-            // A group with no row on this display gets no header.
-            if BrightnessBoostService.shared.isEligible(display) {
-                GroupHeaderBlock(title: "Brightness", divider: true)
-                ExtraBrightnessView(display: display)
-            }
-
-            GroupHeaderBlock(title: "Connection", divider: true)
+            // Draws itself only where Extra Brightness can run, or paused by mirroring.
+            ExtraBrightnessView(display: display)
         }
     }
 }
@@ -163,6 +140,8 @@ struct DetailTailBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             MainDisplayView(display: display)
+
+            DisplaySettingsRow()
 
             // Always last: it removes the section it's in.
             DisconnectDisplayRow(display: display)

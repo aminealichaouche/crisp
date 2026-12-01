@@ -17,8 +17,8 @@ struct ExtraBrightnessView: View {
 
     var body: some View {
         if BrightnessBoostService.shared.isEligible(display) {
-            SettingSwitchRow(inForm: inForm, icon: "sun.max.fill", color: .yellow,
-                             label: "Extra Brightness", isOn: $isOn)
+            SettingSwitchRow(inForm: inForm, icon: "sun.max.fill", color: .blue,
+                             label: "Extra Brightness", detail: hdrNote, isOn: $isOn)
             .onChange(of: isOn) { _, newValue in
                 guard !isProgrammaticChange else { return }
                 Task { @MainActor in
@@ -51,6 +51,26 @@ struct ExtraBrightnessView: View {
                 isOn = false
                 isProgrammaticChange = false
             }
+        } else if let source = BrightnessBoostService.shared.mirrorPausingBoost(for: display) {
+            // Greyed, showing the kept setting: it comes back as it was once mirroring stops.
+            SettingSwitchRow(inForm: inForm, icon: "sun.max.fill", color: .blue, label: "Extra Brightness",
+                             detail: Text("Paused while this screen mirrors \(MirrorService.shared.displayName(source)). Turn mirroring off to use it"),
+                             isOn: .constant(BrightnessBoostService.shared.isEnabled(for: display)), disabled: true)
         }
+    }
+
+    /// For an external: Extra Brightness needs HDR mode, and switching HDR makes the monitor
+    /// re-sync its signal, a second of black (the same as the HDR switch in System Settings).
+    /// Said before it happens: on, when HDR is off; off, when Extra Brightness turned HDR on.
+    private var hdrNote: Text? {
+        guard !display.isBuiltin else { return nil }
+        let boost = BrightnessBoostService.shared
+        if !isOn, !boost.isHDREnabled(for: display) {
+            return Text("Turns HDR on first, so the screen goes black for a moment")
+        }
+        if isOn, boost.switchedHDRForBoost(display) {
+            return Text("Turning it off turns HDR off too, so the screen goes black for a moment")
+        }
+        return nil
     }
 }

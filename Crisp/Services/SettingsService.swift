@@ -61,12 +61,15 @@ final class SettingsService: ObservableObject, @unchecked Sendable {
         static let launchAtLoginPrompted  = "crisp.launchAtLogin.prompted"
         static let menuWidth              = "crisp.menuWidth"
         static let showCombinedBrightness = "crisp.showCombinedBrightness"
+        /// Set once the Combined slider's switch went from on-by-default to opt-in (1.0.10).
+        static let combinedBrightnessOptIn = "crisp.showCombinedBrightness.optIn"
         static let combinedBuiltinFactor  = "crisp.combinedBuiltinBrightnessAdjustment"
         static let matchByLuminance       = "crisp.combinedMatchByLuminance"
         static let showVolumeSliders      = "crisp.showVolumeSliders"
+        static let showBrightnessNits     = "crisp.showBrightnessNits"
+        static let showResolutionSlider   = "crisp.showResolutionSlider"
         static let showCombinedVolume     = "crisp.showCombinedVolume"
         static let showConnectionSwitches = "crisp.showConnectionSwitches"
-        static let showKeepAwakeInMenuBar = "crisp.showKeepAwakeInMenuBar"
         static let crossDisplayGaps       = "crisp.crossDisplayGaps"
         static let disconnectBuiltinWhenDocked = "crisp.disconnectBuiltinWhenDocked"
         static let ddcCacheTTL            = "crisp.ddcCacheTTL"
@@ -101,7 +104,10 @@ final class SettingsService: ObservableObject, @unchecked Sendable {
         didSet { defaults.set(menuWidth, forKey: Keys.menuWidth) }
     }
 
-    @Published var showCombinedBrightness: Bool = true {
+    /// The Combined brightness slider: off unless chosen (⋯ menu or Advanced Settings). Each display
+    /// has its own slider, and Sync External Brightness already moves them together, so three
+    /// brightness sliders by default read as clutter.
+    @Published var showCombinedBrightness: Bool = false {
         didSet { defaults.set(showCombinedBrightness, forKey: Keys.showCombinedBrightness) }
     }
 
@@ -123,6 +129,17 @@ final class SettingsService: ObservableObject, @unchecked Sendable {
         didSet { defaults.set(showVolumeSliders, forKey: Keys.showVolumeSliders) }
     }
 
+    /// Estimated nits next to the percentage above each brightness slider, from the panel's
+    /// rated peak. Displays without a rated peak show the percentage alone.
+    @Published var showBrightnessNits: Bool = true {
+        didSet { defaults.set(showBrightnessNits, forKey: Keys.showBrightnessNits) }
+    }
+
+    /// A resolution slider under each display's brightness slider, always visible.
+    @Published var showResolutionSlider: Bool = true {
+        didSet { defaults.set(showResolutionSlider, forKey: Keys.showResolutionSlider) }
+    }
+
     /// One speaker volume slider for every DDC-volume external, in the Combined block. Off by default.
     @Published var showCombinedVolume: Bool = false {
         didSet { defaults.set(showCombinedVolume, forKey: Keys.showCombinedVolume) }
@@ -134,10 +151,6 @@ final class SettingsService: ObservableObject, @unchecked Sendable {
         didSet { defaults.set(showConnectionSwitches, forKey: Keys.showConnectionSwitches) }
     }
 
-    /// A cup in the menu bar that turns Keep Awake on and off (#266). Off by default.
-    @Published var showKeepAwakeInMenuBar: Bool = false {
-        didSet { defaults.set(showKeepAwakeInMenuBar, forKey: Keys.showKeepAwakeInMenuBar) }
-    }
 
     /// Pointer moves past display edges with no display behind them. Also starts and stops
     /// EdgeCrossingService, at launch through loadAll.
@@ -327,8 +340,14 @@ final class SettingsService: ObservableObject, @unchecked Sendable {
         launchAtLoginPrompted = defaults.bool(forKey: Keys.launchAtLoginPrompted)
         menuWidth = defaults.object(forKey: Keys.menuWidth) != nil
             ? defaults.double(forKey: Keys.menuWidth) : 320
+        // The switch used to default on, and loading writes every value back, so a stored "on"
+        // cannot tell a choice from the old default: start everyone at the new default once.
+        if !defaults.bool(forKey: Keys.combinedBrightnessOptIn) {
+            defaults.removeObject(forKey: Keys.showCombinedBrightness)
+            defaults.set(true, forKey: Keys.combinedBrightnessOptIn)
+        }
         showCombinedBrightness = defaults.object(forKey: Keys.showCombinedBrightness) != nil
-            ? defaults.bool(forKey: Keys.showCombinedBrightness) : true
+            ? defaults.bool(forKey: Keys.showCombinedBrightness) : false
         matchBrightnessByLuminance = defaults.object(forKey: Keys.matchByLuminance) != nil
             ? defaults.bool(forKey: Keys.matchByLuminance) : true
         if defaults.object(forKey: Keys.combinedBuiltinFactor) != nil {
@@ -343,8 +362,11 @@ final class SettingsService: ObservableObject, @unchecked Sendable {
         showVolumeSliders = defaults.object(forKey: Keys.showVolumeSliders) != nil
             ? defaults.bool(forKey: Keys.showVolumeSliders) : true
         showCombinedVolume = defaults.bool(forKey: Keys.showCombinedVolume)
+        showBrightnessNits = defaults.object(forKey: Keys.showBrightnessNits) != nil
+            ? defaults.bool(forKey: Keys.showBrightnessNits) : true
+        showResolutionSlider = defaults.object(forKey: Keys.showResolutionSlider) != nil
+            ? defaults.bool(forKey: Keys.showResolutionSlider) : true
         showConnectionSwitches = defaults.bool(forKey: Keys.showConnectionSwitches)
-        showKeepAwakeInMenuBar = defaults.bool(forKey: Keys.showKeepAwakeInMenuBar)
         crossDisplayGaps = defaults.bool(forKey: Keys.crossDisplayGaps)
         disconnectBuiltinWhenDocked = defaults.bool(forKey: Keys.disconnectBuiltinWhenDocked)
         ddcCacheTTL = defaults.object(forKey: Keys.ddcCacheTTL) != nil

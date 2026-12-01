@@ -1,6 +1,10 @@
 # Building without Xcode
 
-**TL;DR:** run `./dev.sh`, which compiles, swaps the binary into the installed
+**TL;DR (this fork):** `make install` builds `build/Crisp.app` and copies it into
+`/Applications`; after that, `./dev.sh` (or `make dev`) is the fast rebuild loop. This
+fork has no updater (Sparkle is removed), so nothing is downloaded at build or run time.
+
+Upstream TL;DR: run `./dev.sh`, which compiles, swaps the binary into the installed
 `/Applications/Crisp.app`, syncs the version from `project.yml`, re-signs, and
 relaunches. The rest of this doc explains what it does.
 
@@ -10,12 +14,10 @@ Shortcuts actions, see below). But for the fast
 dev loop, the binary alone compiles with just the Command Line Tools:
 
 ```sh
-./scripts/fetch-sparkle.sh   # once: vendors the Sparkle updater framework
 swiftc -O -swift-version 6 -parse-as-library \
   -target arm64-apple-macos14.0 \
   -import-objc-header Crisp/Crisp-Bridging-Header.h \
   -framework AppKit -framework SwiftUI -framework IOKit -framework CoreAudio \
-  -F vendor/Sparkle -framework Sparkle \
   -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
   -Xlinker -undefined -Xlinker dynamic_lookup \
   Crisp/App/*.swift Crisp/Models/*.swift Crisp/Services/*.swift \
@@ -23,9 +25,7 @@ swiftc -O -swift-version 6 -parse-as-library \
   -o Crisp-bin
 ```
 
-To run it, swap the binary into an existing Crisp.app install and re-sign ad
-hoc (the install must contain `Contents/Frameworks/Sparkle.framework`; installs
-of a pre-Sparkle release don't, so use `./dev.sh`, which copies it in):
+To run it, swap the binary into an existing Crisp.app install and re-sign ad hoc:
 
 ```sh
 pkill -x Crisp

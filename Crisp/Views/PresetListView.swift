@@ -177,7 +177,7 @@ struct PresetRow: View {
             .accessibilityLabel("Preset options")
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
         .menuRowHover(isHovered)
         .contentShape(Rectangle())
         .onTapGesture {

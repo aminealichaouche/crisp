@@ -81,3 +81,36 @@ final class MirrorService: @unchecked Sendable {
         }
     }
 }
+
+@MainActor
+extension MirrorService {
+    /// The real display `displayID` mirrors: nil when it doesn't, or when the source is Crisp's own
+    /// virtual display (MirroredModeService's larger sizes), where the built-in's controls still
+    /// apply. A screen mirroring a monitor shows that monitor's picture in that monitor's shape, so
+    /// its own mode says nothing about it, and changing that mode reshapes both screens (a 16:9
+    /// monitor fell to 1280x960 at 24 Hz when the built-in's notch toggle switched modes under it).
+    func physicalMirrorSource(for displayID: CGDirectDisplayID) -> CGDirectDisplayID? {
+        guard let source = mirrorSource(for: displayID),
+              !VirtualDisplayService.shared.isVirtualDisplay(source) else { return nil }
+        return source
+    }
+
+    /// A display's name for the "mirrors …" notes under paused rows.
+    func displayName(_ displayID: CGDirectDisplayID) -> String {
+        DisplayManagerAccessor.shared.displays.first { $0.displayID == displayID }?.name
+            ?? String(localized: "another display")
+    }
+
+    /// Waits (up to 3 s) for `displayID` to leave its mirror set, then a beat for the new
+    /// arrangement's bounds to settle. False if it is still mirroring.
+    func waitUntilNotMirroring(_ displayID: CGDirectDisplayID) async -> Bool {
+        for _ in 0..<30 {
+            if !isMirroring(displayID) {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                return true
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+        return !isMirroring(displayID)
+    }
+}

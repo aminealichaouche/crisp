@@ -38,7 +38,7 @@ struct VirtualDisplayView: View {
                 Spacer()
             }
             .padding(.horizontal, 12)
-            .padding(.vertical, 3)
+            .padding(.vertical, 2)
             .menuRowHover(manageHovered)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -75,30 +75,11 @@ private struct VirtualDisplaySwitchRow: View {
     let setOn: (Bool) -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            MenuItemIcon(systemName: "display.2", color: .blue, active: isOn)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(config.name)
-                    .font(.body)
-                    .lineLimit(1)
-                Text(verbatim: VirtualDisplayService.summary(config))
-                    .font(.caption2)
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-            if isBusy {
-                ProgressView().controlSize(.small)
-            } else {
-                Toggle("", isOn: Binding(get: { isOn }, set: { setOn($0) }))
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .accessibilityLabel(config.name)
-            }
+        PanelToggleRow(icon: "display.2", verbatim: config.name,
+                       detail: Text(verbatim: VirtualDisplayService.summary(config)),
+                       isOn: isOn, busy: isBusy) {
+            setOn(!isOn)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 3)
     }
 }
 

@@ -69,4 +69,33 @@ final class BrightnessKeyStepsTests: XCTestCase {
             XCTAssertEqual(readback, up ? 100 : 0)
         }
     }
+
+    func testBoostRangeTakesFivePresses() {
+        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: true, maximum: 200), 120, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 180, up: true, maximum: 200), 200, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 200, up: false, maximum: 200), 180, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 120, up: false, maximum: 200), 100, accuracy: 1e-9)
+        // Off a stop (a slider drag left it at 112), down lands on 100, up on 120.
+        XCTAssertEqual(BrightnessKeySteps.next(from: 112, up: false, maximum: 200), 100, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 112, up: true, maximum: 200), 120, accuracy: 1e-9)
+    }
+
+    func testBelowOneHundredKeepsSixteenStops() {
+        XCTAssertEqual(BrightnessKeySteps.next(from: 93.75, up: true, maximum: 200), 100, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: false, maximum: 200), 93.75, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: true, maximum: 100), 106.25, accuracy: 1e-9)
+    }
+
+    func testFineBoostStepsAreAQuarterOfAPress() {
+        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: true, fine: true, maximum: 200), 105, accuracy: 1e-9)
+    }
+
+    func testStopFractionsMatchTheKeys() {
+        XCTAssertEqual(BrightnessKeySteps.stopFractions(maximum: 100).count, 17)
+        let boosted = BrightnessKeySteps.stopFractions(maximum: 200)
+        XCTAssertEqual(boosted.count, 22)
+        XCTAssertEqual(boosted[16], 0.5, accuracy: 1e-9)  // 100% sits halfway along a 0-200 track
+        XCTAssertEqual(boosted[17], 0.6, accuracy: 1e-9)  // first boost press, 120%
+        XCTAssertEqual(boosted.last!, 1, accuracy: 1e-9)
+    }
 }

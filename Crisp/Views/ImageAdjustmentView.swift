@@ -161,6 +161,8 @@ struct ImageAdjustmentView: View {
                    in: 2...256) { _ in
                 commitAdjustment()
             }
+            .focusable(false)
+            .focusEffectDisabled()
 
             Text(quantLevels >= 255 ? "∞" : "\(Int(quantLevels))")
                 .font(.caption)
@@ -169,7 +171,7 @@ struct ImageAdjustmentView: View {
                 .monospacedDigit()
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
     }
 
     // MARK: - Action button builder
@@ -265,6 +267,8 @@ private struct AdjustRow: View {
                     }
                 }
             }
+            .focusable(false)
+            .focusEffectDisabled()
             .tint(accent)
 
             Text(percentLabel(value))
@@ -275,6 +279,6 @@ private struct AdjustRow: View {
                 .contentTransition(.numericText())
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
     }
 }

@@ -75,6 +75,13 @@ struct BrightnessSliderView: View {
     // While a click's fade runs, hold the thumb at the target (see the
     // display.brightness onChange below) instead of snapping back through the fade.
     @State private var clickGliding: Bool = false
+    /// Apple panels' linear level for the nits readout (refreshed on brightness changes).
+    @State private var nativeLinear: Double?
+    /// The built-in's live SDR nits from CoreBrightness, for the readout.
+    @State private var builtinNits: Double?
+    /// The thumb sits in the 100% detent (see detented(_:)), for the haptic on the way in.
+    @State private var inDetent = false
+    @ObservedObject private var settings = SettingsService.shared
 
     /// Debug switch: `defaults write com.crisp.app crisp.showBrightnessControlMode -bool true`
     /// (relaunch) shows the DDC/software mode row on every slider, for support threads.
@@ -83,123 +90,39 @@ struct BrightnessSliderView: View {
 
     var body: some View {
         VStack(spacing: 2) {
-            // Shown outside compact mode, or always when the debug switch is set.
-            if !inForm, !compact || Self.showControlMode {
-            HStack(spacing: 4) {
-                Spacer()
-                if display.hasNativeBrightness {
-                    Circle()
-                        .fill(Color.blue)
-                        .frame(width: 5, height: 5)
-                        .accessibilityHidden(true)
-                    Text("System")
-                        .font(.caption2)
-                        .foregroundColor(.blue)
-                } else if let status = ddcStatus {
-                    Circle()
-                        .fill(status ? Color.green : Color.orange)
-                        .frame(width: 5, height: 5)
-                        .accessibilityHidden(true)
-                    Text(status ? "DDC" : "Software")
-                        .font(.caption2)
-                        .foregroundColor(status ? .green : .orange)
+            if inForm {
+                // Advanced Settings keeps the step buttons on both sides, no header.
+                HStack(spacing: 8) {
+                    BrightnessStepButton(systemName: "sun.min.fill") { step(-brightnessStep) }
+                    slider
+                    BrightnessStepButton(systemName: "sun.max.fill") { step(brightnessStep) }
                 }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 4)
+            } else {
+                PanelSliderHeader(title: "Brightness", value: valueText) {
+                    // Outside compact mode, or always with the debug switch.
+                    if !compact || Self.showControlMode { controlModeTag }
+                }
+                HStack(spacing: 8) {
+                    PanelSliderGlyph(systemName: "sun.max.fill")
+                    slider
+                }
+                .padding(.horizontal, 12)
+                .padding(.bottom, 2)
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 2)
-            .accessibilityLabel(
-                display.hasNativeBrightness
-                    ? "Brightness control mode: System"
-                    : (ddcStatus == true
-                        ? "Brightness control mode: DDC hardware"
-                        : "Brightness control mode: Software emulation")
-            )
-            }
-
-            HStack(spacing: 8) {
-                BrightnessStepButton(systemName: "sun.min.fill") { step(-brightnessStep) }
-
-                // Native macOS slider, exactly as in the system Display panel.
-                Slider(value: $localBrightness, in: 0...max(100.0, display.maxBrightness)) { editing in
-                    if editing {
-                        isDragging = true
-                        dragConfirmed = false
-                        deferredFirstChange = false
-                    } else {
-                        isDragging = false
-                        if !dragConfirmed {
-                            // A click glides to the target instead of jumping, like
-                            // brightness keys and presets. Hold the thumb until it lands.
-                            // Measured: see docs/ui-notes.md (BrightnessSliderView: click-glide fade)
-                            clickGliding = true
-                            BrightnessService.shared.setBrightnessSmooth(localBrightness, for: display, duration: 0.2)
-                            Task { @MainActor in
-                                try? await Task.sleep(nanoseconds: 600_000_000)  // fallback release
-                                clickGliding = false
-                                updateDDCStatus()
-                            }
-                        } else {
-                            Task { @MainActor in
-                                // Flush the final value; the coalescing writer already tracked the drag.
-                                await BrightnessService.shared.setBrightness(localBrightness, for: display)
-                                updateDDCStatus()
-                            }
-                        }
-                    }
-                }
-                .modifier(BoostTintModifier(progress: localBrightness > 100.5 ? 1 : 0))
-                .animation(.easeInOut(duration: 0.3), value: localBrightness > 100.5)
-                .overlay {
-                    if display.maxBrightness > 100 {
-                        GeometryReader { geo in
-                            // Notch at 100%: track to its right is Extra Brightness.
-                            // ponytail: inset is eyeballed for .small; retune if it
-                            // drifts off the thumb center at 100.
-                            let inset: CGFloat = 10
-                            let usable = geo.size.width - inset * 2
-                            let x = inset + usable * 100.0 / display.maxBrightness
-                            RoundedRectangle(cornerRadius: 0.75)
-                                .fill(Color.secondary.opacity(0.55))
-                                .frame(width: 1.5, height: 8)
-                                .position(x: x, y: geo.size.height / 2)
-                        }
-                        .allowsHitTesting(false)
-                    }
-                }
-                // Matches Control Center's own slider size per OS version.
-                // Measured: see docs/ui-notes.md (BrightnessSliderView: control size by OS)
-                .controlSize(SystemLook.isMacOS27OrLater ? .regular : .small)
-                .accessibilityLabel("Display brightness")
-                .accessibilityValue("\(Int(localBrightness))%")
-                .onChange(of: localBrightness) { _, newValue in
-                    guard isDragging else { return }
-                    if dragConfirmed {
-                        // Applies immediately; the service picks DDC or software and paces writes.
-                        display.brightness = newValue
-                        Task { @MainActor in
-                            await BrightnessService.shared.setBrightness(newValue, for: display)
-                        }
-                    } else if !deferredFirstChange {
-                        // Defer the first change so a click can glide instead of jumping.
-                        deferredFirstChange = true
-                    } else {
-                        // Second change confirms a real drag: go live from here.
-                        dragConfirmed = true
-                        display.brightness = newValue
-                        Task { @MainActor in
-                            await BrightnessService.shared.setBrightness(newValue, for: display)
-                        }
-                    }
-                }
-
-                BrightnessStepButton(systemName: "sun.max.fill") { step(brightnessStep) }
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 4)
         }
         .task(id: display.displayID) {
             localBrightness = display.brightness
             updateDDCStatus()
+        }
+        // Apple panels: re-read the linear level the nits readout scales, now and once the
+        // coalesced hardware write has landed. A newer change cancels the pending read.
+        .task(id: localBrightness) {
+            guard display.hasNativeBrightness, !inForm else { return }
+            refreshNativeLinear()
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            if !Task.isCancelled { refreshNativeLinear() }
         }
         .onReceive(NotificationCenter.default.publisher(for: BrightnessService.routeChanged)) { _ in
             updateDDCStatus()
@@ -214,6 +137,148 @@ struct BrightnessSliderView: View {
             // interpolate, so track every fade step with a low threshold.
             if !isDragging && abs(newValue - localBrightness) >= 0.1 {
                 localBrightness = newValue
+            }
+        }
+    }
+
+    /// With Extra Brightness, 100% (the panel's full normal brightness, where the boost starts:
+    /// 600 nits on an M5 MacBook Pro) holds the thumb for 2% of the track either side, so a drag
+    /// lands on it easily. A haptic marks the way in on a Force Touch trackpad.
+    private func detented(_ value: Double) -> Double {
+        let maximum = display.maxBrightness
+        guard maximum > 100 else { return value }
+        let held = abs(value - 100) <= maximum * 0.02
+        if held != inDetent {
+            inDetent = held
+            if held { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
+        }
+        return held ? 100 : value
+    }
+
+    /// "185 nits · 69%", or the percentage alone when nits are off or the panel has no
+    /// rated peak.
+    private var valueText: String {
+        let percent = "\(Int(localBrightness.rounded()))%"
+        guard settings.showBrightnessNits,
+              let nits = BrightnessNits.estimate(
+                  brightness: localBrightness,
+                  maxBrightness: display.maxBrightness,
+                  ratedNits: display.nominalMaxNits,
+                  nativeLinear: nativeLinear,
+                  nativePanel: display.hasNativeBrightness,
+                  softwareRoute: !display.hasNativeBrightness && ddcStatus == false,
+                  measuredNits: display.isBuiltin ? builtinNits : nil,
+                  boostFactor: BrightnessBoostService.shared.luminanceFactor(for: display, brightness: localBrightness),
+                  peakNits: display.isBuiltin ? BrightnessBoostService.shared.trustedBuiltinPeakNits() : nil)
+        else { return percent }
+        return String(localized: "\(Int(nits.rounded())) nits") + " · " + percent
+    }
+
+    private func refreshNativeLinear() {
+        if display.isBuiltin { builtinNits = DisplayLuminanceService.builtinCurrentNits() }
+        guard BrightnessService.supportsLinearBrightness else { return }
+        nativeLinear = BrightnessService.shared.linearBrightness(for: display.displayID)
+    }
+
+    /// How brightness is set right now: System, DDC, or Software.
+    @ViewBuilder
+    private var controlModeTag: some View {
+        Group {
+            if display.hasNativeBrightness {
+                Text("System").foregroundColor(.blue)
+            } else if let status = ddcStatus {
+                Text(status ? "DDC" : "Software").foregroundColor(status ? .green : .orange)
+            }
+        }
+        .font(.caption2)
+        .accessibilityLabel(
+            display.hasNativeBrightness
+                ? "Brightness control mode: System"
+                : (ddcStatus == true
+                    ? "Brightness control mode: DDC hardware"
+                    : "Brightness control mode: Software emulation")
+        )
+    }
+
+    /// Native macOS slider, exactly as in the system Display panel.
+    private var slider: some View {
+        Slider(value: $localBrightness, in: 0...max(100.0, display.maxBrightness)) { editing in
+            if editing {
+                isDragging = true
+                dragConfirmed = false
+                deferredFirstChange = false
+            } else {
+                isDragging = false
+                // A click near the notch lands on it too.
+                localBrightness = detented(localBrightness)
+                if !dragConfirmed {
+                    // A click glides to the target instead of jumping, like
+                    // brightness keys and presets. Hold the thumb until it lands.
+                    // Measured: see docs/ui-notes.md (BrightnessSliderView: click-glide fade)
+                    clickGliding = true
+                    BrightnessService.shared.setBrightnessSmooth(localBrightness, for: display, duration: 0.2)
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 600_000_000)  // fallback release
+                        clickGliding = false
+                        updateDDCStatus()
+                    }
+                } else {
+                    Task { @MainActor in
+                        // Flush the final value; the coalescing writer already tracked the drag.
+                        await BrightnessService.shared.setBrightness(localBrightness, for: display)
+                        updateDDCStatus()
+                    }
+                }
+            }
+        }
+        .modifier(BoostTintModifier(progress: localBrightness > 100.5 ? 1 : 0))
+        .animation(.easeInOut(duration: 0.3), value: localBrightness > 100.5)
+        .overlay {
+            if display.maxBrightness > 100 {
+                GeometryReader { geo in
+                    // Notch at 100%: track to its right is Extra Brightness.
+                    // ponytail: inset is eyeballed for .small; retune if it
+                    // drifts off the thumb center at 100.
+                    let inset: CGFloat = 10
+                    let usable = geo.size.width - inset * 2
+                    let x = inset + usable * 100.0 / display.maxBrightness
+                    RoundedRectangle(cornerRadius: 0.75)
+                        .fill(Color.secondary.opacity(0.55))
+                        .frame(width: 1.5, height: 8)
+                        .position(x: x, y: geo.size.height / 2)
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        // Matches Control Center's own slider size per OS version.
+        // Measured: see docs/ui-notes.md (BrightnessSliderView: control size by OS)
+        .panelSliderSize()
+        .accessibilityLabel("Display brightness")
+        .accessibilityValue("\(Int(localBrightness))%")
+        .onChange(of: localBrightness) { _, newValue in
+            guard isDragging else { return }
+            // Held at 100% for a stretch of the drag: snap, and let the snapped value through.
+            let held = detented(newValue)
+            if held != newValue {
+                localBrightness = held
+                return
+            }
+            if dragConfirmed {
+                // Applies immediately; the service picks DDC or software and paces writes.
+                display.brightness = newValue
+                Task { @MainActor in
+                    await BrightnessService.shared.setBrightness(newValue, for: display)
+                }
+            } else if !deferredFirstChange {
+                // Defer the first change so a click can glide instead of jumping.
+                deferredFirstChange = true
+            } else {
+                // Second change confirms a real drag: go live from here.
+                dragConfirmed = true
+                display.brightness = newValue
+                Task { @MainActor in
+                    await BrightnessService.shared.setBrightness(newValue, for: display)
+                }
             }
         }
     }
@@ -391,8 +456,9 @@ struct CombinedBrightnessView: View {
         // Read so a route change that publishes nothing on the display redraws the handle.
         _ = routeChanges
         return VStack(alignment: .leading, spacing: 2) {
+            PanelSliderHeader(title: "Brightness", value: combinedValueText)
             HStack(spacing: 8) {
-                BrightnessStepButton(systemName: "sun.min.fill") { stepAll(-10.0) }
+                PanelSliderGlyph(systemName: "sun.max.fill")
 
                 Slider(value: $combinedBrightness, in: 0...100) { editing in
                     if editing {
@@ -423,7 +489,7 @@ struct CombinedBrightnessView: View {
                     }
                 }
                 .tint(Color.accentColor)
-                .controlSize(SystemLook.isMacOS27OrLater ? .regular : .small)
+                .panelSliderSize()
                 .accessibilityLabel("Combined brightness")
                 .accessibilityValue("\(Int(combinedBrightness))%")
                 .onChange(of: combinedBrightness) { _, newValue in
@@ -439,8 +505,6 @@ struct CombinedBrightnessView: View {
                         }
                     }
                 }
-
-                BrightnessStepButton(systemName: "sun.max.fill") { stepAll(10.0) }
             }
             .padding(.horizontal, 12)
         }
@@ -484,13 +548,13 @@ struct CombinedBrightnessView: View {
         }
     }
 
-    private func stepAll(_ delta: Double) {
-        let target = max(0, min(100, combinedBrightness + delta))
-        // Handle is not moved here; it follows the displays' real brightness via
-        // BrightnessProbe, so it stays in sync instead of running its own ramp.
-        for display in displays {
-            setSmooth(target, for: display)
-        }
+    /// The shared scale is nits while matching by luminance, so the handle's nits are exact
+    /// there; without a rated peak it is a plain percentage.
+    private var combinedValueText: String {
+        let percent = "\(Int(combinedBrightness.rounded()))%"
+        guard settings.showBrightnessNits, let referenceMaxNits else { return percent }
+        let nits = CombinedBrightnessMath.targetNits(combined: combinedBrightness, referenceMaxNits: referenceMaxNits)
+        return String(localized: "\(Int(nits.rounded())) nits") + " · " + percent
     }
 }
 

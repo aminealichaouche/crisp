@@ -22,7 +22,10 @@ for arg in "$@"; do [ "$arg" = "--publish" ] && PUBLISH=true; done
 VERSION="${TAG#v}"                       # strip leading v for Info.plist
 ROOT="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ROOT"
-BUILD="$ROOT/build"
+# Built in build.next and swapped into build/ only once finished: a Crisp running from
+# build/Crisp.app keeps its bundle (resources, signature) through the minutes a build takes.
+FINAL_BUILD="$ROOT/build"
+BUILD="$ROOT/build.next"
 APP="$BUILD/Crisp.app"
 DMG="$ROOT/Crisp.dmg"
 
@@ -36,11 +39,11 @@ fi
 
 rm -rf "$BUILD"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-"$ROOT/scripts/fetch-sparkle.sh"
-
 # A release without the metadata would drop the Shortcuts actions without a word.
 source "$ROOT/scripts/appintents.sh"
-if ! appintents_init "$BUILD/appintents"; then
+# A temp dir, not $BUILD: appintents_swiftc_flags returns its paths unquoted, so a
+# checkout path with a space in it would split them.
+if ! appintents_init "$(mktemp -d -t crisp-appintents)"; then
   echo "error: Xcode not found; it is needed for the Shortcuts actions (scripts/appintents.sh)" >&2
   exit 1
 fi
@@ -52,7 +55,6 @@ for a in arm64 x86_64; do
   DEVELOPER_DIR="$AI_DEV" xcrun swiftc -O -swift-version 6 -parse-as-library -target "$a-apple-macos14.0" \
     $(appintents_swiftc_flags "$a") \
     -import-objc-header Crisp/Crisp-Bridging-Header.h \
-    -F "$ROOT/vendor/Sparkle" -framework Sparkle \
     -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
     -Xlinker -U -Xlinker _SLSConfigureDisplayEnabled \
     -Xlinker -U -Xlinker _SLSGetDisplayList \
@@ -76,16 +78,6 @@ for a in arm64 x86_64; do
 done
 lipo -create "$BUILD/crispctl-arm64" "$BUILD/crispctl-x86_64" -output "$APP/Contents/MacOS/crispctl"
 
-echo "==> Embedding Sparkle.framework…"
-mkdir -p "$APP/Contents/Frameworks"
-cp -R "$ROOT/vendor/Sparkle/Sparkle.framework" "$APP/Contents/Frameworks/"
-# Crisp is not sandboxed, so Sparkle's XPC services are dead weight; Sparkle's
-# docs recommend deleting them (the dir and the top-level symlink to it, which
-# would otherwise dangle). Stripping breaks the framework's signature seal,
-# which is fine: the signing step below re-signs the framework either way.
-rm -rf "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices" \
-       "$APP/Contents/Frameworks/Sparkle.framework/XPCServices"
-
 echo "==> Building app icon from asset catalog…"
 ICONSET="$BUILD/AppIcon.iconset"; mkdir -p "$ICONSET"
 ICONS="Crisp/Assets.xcassets/AppIcon.appiconset"
@@ -100,6 +92,9 @@ cp "$ICONS/icon_512.png"  "$ICONSET/icon_256x256@2x.png"
 cp "$ICONS/icon_512.png"  "$ICONSET/icon_512x512.png"
 cp "$ICONS/icon_1024.png" "$ICONSET/icon_512x512@2x.png"
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+
+# App Signing's script, which the welcome and Advanced Settings run (CodeSigningService).
+cp "$ROOT/scripts/crisp-signing.sh" "$APP/Contents/Resources/crisp-signing.sh"
 
 echo "==> Compiling localizations from the String Catalog…"
 # The CLT ship no xcstringstool, so generate <lang>.lproj/Localizable.strings
@@ -130,11 +125,6 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 	<key>LSUIElement</key><true/>
 	<key>NSHumanReadableCopyright</key><string>Crisp - Free &amp; Open Source</string>
 	<key>NSAppleEventsUsageDescription</key><string>Crisp uses System Events to switch Dark Mode with the system's animated transition.</string>
-	<key>SUFeedURL</key><string>https://crispmac.app/appcast.xml</string>
-	<key>SUPublicEDKey</key><string>3UT7wZoXDzrAhwCMVS3DoPt2lcya9H/cvlyXliuPuhM=</string>
-	<key>SUEnableAutomaticChecks</key><true/>
-	<key>SUVerifyUpdateBeforeExtraction</key><true/>
-	<key>SURequireSignedFeed</key><true/>
 	<key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>
 </dict>
 </plist>
@@ -144,22 +134,28 @@ PLIST
 # else ad-hoc so dry runs and contributor/CI builds still work without a cert. A
 # notarizable build needs the hardened runtime (--options runtime) and a secure
 # timestamp; ad-hoc gets neither and can't be notarized anyway. (b00d.0)
-# Sparkle's nested executables get signed individually, inside-out, then the app
-# WITHOUT --deep: --deep would stamp the app's entitlements onto nested code and
-# Sparkle's docs explicitly warn against it.
+# crispctl is signed on its own first, then the app WITHOUT --deep, so the app's
+# entitlements are not stamped onto the nested tool.
 xattr -cr "$APP"
-SPARKLE_FW="$APP/Contents/Frameworks/Sparkle.framework"
-SPARKLE_NESTED=("$SPARKLE_FW/Versions/B/Autoupdate" "$SPARKLE_FW/Versions/B/Updater.app" "$SPARKLE_FW" "$APP/Contents/MacOS/crispctl")
+NESTED=("$APP/Contents/MacOS/crispctl")
 if [ -n "${CRISP_SIGN_ID:-}" ]; then
   echo "==> Signing (Developer ID: $CRISP_SIGN_ID, hardened runtime)…"
-  for item in "${SPARKLE_NESTED[@]}"; do
+  for item in "${NESTED[@]}"; do
     codesign --force --options runtime --timestamp --sign "$CRISP_SIGN_ID" "$item"
   done
   codesign --force --options runtime --timestamp \
     --entitlements Crisp/Crisp.entitlements --sign "$CRISP_SIGN_ID" "$APP"
+elif LOCAL_ID=$(bash "$ROOT/scripts/crisp-signing.sh" status 2> /dev/null); then
+  # This Mac's own "Crisp Code Signing" identity (App Signing): one designated requirement for every
+  # build, so macOS keeps Crisp's Accessibility permission across rebuilds. Not notarizable.
+  echo "==> Signing (Crisp Code Signing, this Mac's identity)…"
+  for item in "${NESTED[@]}"; do
+    codesign --force --sign "$LOCAL_ID" "$item"
+  done
+  codesign --force --sign "$LOCAL_ID" --entitlements Crisp/Crisp.entitlements "$APP"
 else
   echo "==> Signing (ad-hoc — set CRISP_SIGN_ID for a notarizable build)…"
-  for item in "${SPARKLE_NESTED[@]}"; do
+  for item in "${NESTED[@]}"; do
     codesign --force --sign - "$item"
   done
   codesign --force --sign - --entitlements Crisp/Crisp.entitlements "$APP"
@@ -211,13 +207,18 @@ if [ -n "${CRISP_SIGN_ID:-}" ] && [ -n "${CRISP_NOTARY_PROFILE:-}" ]; then
   spctl -a -t open --context context:primary-signature "$DMG"
 fi
 
+rm -rf "$FINAL_BUILD"
+mv "$BUILD" "$FINAL_BUILD"
+BUILD="$FINAL_BUILD"
+APP="$BUILD/Crisp.app"
+
 SHA=$(shasum -a 256 "$DMG" | awk '{print $1}')
 echo "==> Built $DMG"
 echo "    version $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$APP/Contents/Info.plist"), archs $(lipo -archs "$APP/Contents/MacOS/Crisp"), sha256 $SHA"
 echo "    crispctl archs $(lipo -archs "$APP/Contents/MacOS/crispctl")"
 
 if [ "$PUBLISH" != true ]; then
-  echo "==> Dry run. Pass --publish to create the release and regenerate the appcast."
+  echo "==> Dry run. Pass --publish to create the GitHub release."
   exit 0
 fi
 
@@ -229,27 +230,7 @@ sed -i '' "s/MARKETING_VERSION: \"[^\"]*\"/MARKETING_VERSION: \"${VERSION}\"/" p
 echo "==> Creating GitHub release ${TAG}…"
 gh release create "$TAG" --title "Crisp ${TAG}" --notes-file "$NOTES" "$DMG"
 
-# Sparkle reads docs/appcast.xml via GitHub Pages. generate_appcast signs the
-# DMG with the EdDSA key from the login Keychain (created once with
-# ./vendor/Sparkle/bin/generate_keys) and points the enclosure at the release
-# asset uploaded above.
-# ponytail: single-entry appcast, latest release only; old installs only ever
-# need the newest version.
-# generate_appcast reads release notes from a .md/.html/.txt file whose name matches
-# the archive, so the notes we just published to GitHub land in the update dialog too.
-echo "==> Generating Sparkle appcast…"
-APPCAST_STAGE="$BUILD/appcast"; mkdir -p "$APPCAST_STAGE"
-cp "$DMG" "$APPCAST_STAGE/Crisp.dmg"
-cp "$NOTES" "$APPCAST_STAGE/Crisp.md"
-"$ROOT/vendor/Sparkle/bin/generate_appcast" \
-  --download-url-prefix "https://github.com/didriksg/Crisp/releases/download/${TAG}/" \
-  --link "https://github.com/didriksg/Crisp/releases" \
-  --full-release-notes-url "https://github.com/didriksg/Crisp/releases" \
-  --embed-release-notes \
-  -o "$ROOT/docs/appcast.xml" "$APPCAST_STAGE"
-
 echo "==> Released ${TAG}."
-echo "==> ACTION REQUIRED: commit and push docs/appcast.xml (+ project.yml bump)."
-echo "    In-app updates go live only once GitHub Pages serves the new appcast."
+echo "==> ACTION REQUIRED: commit and push the project.yml version bump."
 echo "    homebrew/cask picks the release up by autobump (runs every 3 hours);"
 echo "    if it hasn't after a day: brew bump-cask-pr crisp --version ${VERSION}"

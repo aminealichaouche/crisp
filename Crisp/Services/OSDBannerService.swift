@@ -82,7 +82,9 @@ final class OSDBannerService {
     /// system HUD; macOS 27 runs the same three stages slower. Change these
     /// by measuring, not by taste.
     /// Measured: see docs/osd-notes.md (Entry, hold and exit timings).
-    static var visibleDuration: TimeInterval { drawsMacOS27Capsule ? 0.98 : 1.0 }
+    /// The hold is longer than the system's (0.98 s on macOS 27, 1.0 before) on purpose:
+    /// the banner carries the nits too, and needs a moment more to read.
+    static var visibleDuration: TimeInterval { 1.6 }
     static var fadeInDuration: TimeInterval { drawsMacOS27Capsule ? 0.68 : 0.55 }
     static let fadeInCurve = CAMediaTimingFunction(controlPoints: 0.4, 0.05, 0.2, 0.9)
     static var growDuration: TimeInterval { drawsMacOS27Capsule ? glassGrowInDuration : 0.35 }
@@ -131,6 +133,10 @@ final class OSDBannerService {
             panels[displayID] = panel
         }
         panel.model.title = screen.localizedName
+        // Brightness callers set these right after (BrightnessHUDService); volume keeps the defaults.
+        panel.model.detail = ""
+        panel.model.boosted = false
+        panel.model.tickFractions = BrightnessKeySteps.stopFractions(maximum: 100)
         panel.model.image = image
         panel.model.level = max(0, min(1, level / 100))
         // Re-wired on every show: the display is the panel's own, but what it
@@ -141,6 +147,18 @@ final class OSDBannerService {
         // screen edge, and the menu bar item moves on its own.
         panel.reveal(at: Self.frame(on: screen, centredOn: anchorMidX(on: screen)))
         light()
+    }
+
+    /// The text right of the display name on that display's banner, if one is up, and whether
+    /// the Extra Brightness badge sits beside it (`boosted`: past 100%).
+    func setDetail(_ text: String, boosted: Bool = false, displayID: CGDirectDisplayID) {
+        panels[displayID]?.model.detail = text
+        panels[displayID]?.model.boosted = boosted
+    }
+
+    /// The dots on that display's banner, as fractions of the track.
+    func setTicks(_ fractions: [Double], displayID: CGDirectDisplayID) {
+        panels[displayID]?.model.tickFractions = fractions
     }
 
     /// Centred on Crisp's menu bar item, under the menu bar (visibleFrame

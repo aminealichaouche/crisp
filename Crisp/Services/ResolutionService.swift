@@ -139,6 +139,14 @@ final class ResolutionService: @unchecked Sendable {
     /// Sets a display mode; mirror-aware (applies to the mirror source, not target).
     /// See docs/display-notes.md (ResolutionService).
     func setDisplayMode(_ mode: DisplayMode, for displayID: CGDirectDisplayID) async -> Bool {
+        // A screen mirroring a real monitor takes its mode from that monitor. The redirect below
+        // exists for Crisp's own virtual display (MirroredModeService); for a monitor it put this
+        // screen's size on the monitor: the built-in's notch toggle, with no matching size there,
+        // fell through to the raw-mode-number fallback and left a 16:9 4K monitor at 1280x960, 24 Hz.
+        if let source = MirrorService.shared.physicalMirrorSource(for: displayID) {
+            Self.log.notice("display \(displayID, privacy: .public): mirrors display \(source, privacy: .public), mode change refused (it would land on that display)")
+            return false
+        }
         PresetService.shared.noteManualChange()
         let (targetID, isMirrorRedirect) = resolvedTargetDisplayID(for: displayID)
         let scope = DisplayModeCommitScope.forUserSelection(

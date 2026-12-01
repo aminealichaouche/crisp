@@ -32,6 +32,13 @@ private let _DSGetLinearBrightness: (@convention(c) (CGDirectDisplayID, UnsafeMu
           let sym = dlsym(h, "DisplayServicesGetLinearBrightness") else { return nil }
     return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32).self)
 }()
+/// Automatically adjust brightness, answered through a pointer: declared as returning Bool,
+/// the call crashed (macOS 27.2.1).
+private let _DSAmbientLightCompensationEnabled: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Bool>) -> Int32)? = {
+    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
+          let sym = dlsym(h, "DisplayServicesAmbientLightCompensationEnabled") else { return nil }
+    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Bool>) -> Int32).self)
+}()
 private let _DSCanChangeBrightness: (@convention(c) (CGDirectDisplayID) -> Bool)? = {
     guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
           let sym = dlsym(h, "DisplayServicesCanChangeBrightness") else { return nil }
@@ -59,6 +66,8 @@ private let _DSUnregisterBrightnessChange: (@convention(c) (CGDirectDisplayID, U
     return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, UInt32) -> Int32).self)
 }()
 
+private let boostEventLog = Logger(subsystem: "com.crisp.app", category: "boost")
+
 /// C callback fired when a display's brightness changes from any source: reads the new
 /// value back (see above) and pushes it onto the matching DisplayInfo on the main actor.
 /// Must be a capture-free top-level function to be usable as a @convention(c) pointer.
@@ -76,7 +85,18 @@ private func _crispNativeBrightnessChanged(
     Task { @MainActor in
         guard let display = DisplayManagerAccessor.shared.displays.first(where: { $0.displayID == did })
         else { return }
-        guard display.brightness <= 100.0 else { return }
+        if display.brightness > 100.0 {
+            // Boosted: the panel sits at 100 under the Extra Brightness overlay. A clear
+            // drop means macOS moved the backlight itself (its brightness keys while Crisp
+            // has no key access, Control Center), so leave the boost at that level rather
+            // than keep the slider and overlay at the old boost. Crisp's own fades skip this.
+            let fading = BrightnessService.shared.inFlightTarget(for: did) != nil
+            let leaves = value < 97 && !fading
+            boostEventLog.notice("panel brightness changed to \(String(format: "%.1f", value), privacy: .public)% while boosted at \(String(format: "%.1f", display.brightness), privacy: .public)%: \(leaves ? "leaving Extra Brightness" : (fading ? "ignored, Crisp is fading" : "ignored"), privacy: .public)")
+            guard leaves else { return }
+            await BrightnessService.shared.setBrightness(value, for: display)
+            return
+        }
         // Skip sub-0.5% jitter to avoid redundant @Published churn.
         guard abs(display.brightness - value) >= 0.5 else { return }
         display.brightness = value
@@ -277,6 +297,7 @@ final class BrightnessService: @unchecked Sendable {
     /// true = DDC write succeeded at least once
     /// false = DDC write has failed; use software (gamma) fallback
     private static let log = Logger(subsystem: "com.crisp.app", category: "brightness")
+    private let builtinTableLog = OSAllocatedUnfairLock(initialState: "")
 
     private var ddcAvailable: [CGDirectDisplayID: Bool] = [:]
     private let ddcAvailableLock = NSLock()
@@ -307,6 +328,15 @@ final class BrightnessService: @unchecked Sendable {
 
     /// Native panel brightness in a linear luminance domain. Multiplying this
     /// by DisplayInfo.nominalMaxNits yields the current estimated nits.
+    /// Whether System Settings > Displays > Automatically adjust brightness is on for the
+    /// display; nil when DisplayServices cannot say (no light sensor, an external).
+    func autoBrightnessEnabled(for displayID: CGDirectDisplayID) -> Bool? {
+        guard let get = _DSAmbientLightCompensationEnabled else { return nil }
+        var on = false
+        guard get(displayID, &on) == 0 else { return nil }
+        return on
+    }
+
     func linearBrightness(for displayID: CGDirectDisplayID) -> Double? {
         guard let get = _DSGetLinearBrightness else { return nil }
         var value: Float = 0
@@ -1225,6 +1255,7 @@ extension BrightnessService {
 
         if GammaService.shared.hasActiveAdjustment(for: displayID) {
             GammaService.shared.reapply(for: displayID)
+            logBuiltinTableWrite(factor: factor, displayID: displayID, path: "with Image Adjustment")
             return
         }
 
@@ -1243,6 +1274,59 @@ extension BrightnessService {
         }
 
         _ = CGSetDisplayTransferByTable(displayID, tableSize, &red, &green, &blue)
+        logBuiltinTableWrite(factor: factor, displayID: displayID, path: "plain ramp")
+    }
+
+    /// The built-in's boost table as written and as read back (a clamp or another writer shows
+    /// as a difference). Logged on change only: the headroom poll rewrites it twice a second.
+    private func logBuiltinTableWrite(factor: Double, displayID: CGDirectDisplayID, path: String) {
+        guard CGDisplayIsBuiltin(displayID) != 0 else { return }
+        var red = [CGGammaValue](repeating: 0, count: 1024)
+        var green = red
+        var blue = red
+        var count: UInt32 = 0
+        CGGetDisplayTransferByTable(displayID, 1024, &red, &green, &blue, &count)
+        let readBack = red.prefix(Int(count)).max() ?? 0
+        let line = String(format: "built-in table write (%@): scale %.3f, read back max %.3f", path, factor, readBack)
+        let changed = builtinTableLog.withLock { last -> Bool in
+            guard last != line else { return false }
+            last = line
+            return true
+        }
+        if changed { Self.log.notice("\(line, privacy: .public)") }
+    }
+
+    /// Hands the built-in's transfer table back to macOS once Extra Brightness has nothing to add,
+    /// instead of leaving an identity table set. On a 14" M5 Pro (macOS 27.0), a table Crisp kept
+    /// set after the first boost left 100% looking as bright as the boost's top from then on,
+    /// while the same Crisp on macOS 27.2.1 dimmed back normally. macOS restores tables for all
+    /// displays at once, so what Crisp holds on the others (Image Adjustment, software dimming
+    /// and boost on externals) goes straight back on. With Image Adjustment on the built-in, its
+    /// table stays, without the boost.
+    func releaseBuiltinBoostTable(for displayID: CGDirectDisplayID) {
+        softwareBrightnessLock.withLock { _ = softwareBrightnessFactors.removeValue(forKey: displayID) }
+        queue.async { [weak self] in
+            guard let self else { return }
+            if GammaService.shared.hasActiveAdjustment(for: displayID) {
+                GammaService.shared.reapply(for: displayID)
+                Self.log.notice("built-in boost table dropped; Image Adjustment's table stays")
+                return
+            }
+            CGDisplayRestoreColorSyncSettings()
+            var count: UInt32 = 0
+            CGGetOnlineDisplayList(0, nil, &count)
+            var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+            CGGetOnlineDisplayList(count, &ids, &count)
+            for other in ids.prefix(Int(count)) where other != displayID {
+                if GammaService.shared.hasActiveAdjustment(for: other) {
+                    GammaService.shared.reapply(for: other)
+                } else if let factor = self.currentSoftwareBrightness(for: other) {
+                    self.setSoftwareBrightness(factor * 100, for: other)
+                }
+            }
+            self.builtinTableLog.withLock { $0 = "" }
+            Self.log.notice("built-in boost table handed back to macOS (ColorSync restored)")
+        }
     }
 
     /// External boost region: BrightnessBoostService drives the transfer table
@@ -1278,6 +1362,14 @@ extension BrightnessService {
               _DSCanChangeBrightness?(displayID) == true else { return false }
         log.notice("display \(displayID, privacy: .public): Apple display, brightness over DisplayServices")
         return true
+    }
+
+    /// An Apple panel's own brightness right now (0...100), straight from DisplayServices:
+    /// catches a change macOS made (its own brightness keys) before Crisp's poll does.
+    func liveNativeBrightness(for displayID: CGDirectDisplayID) -> Double? {
+        var value: Float = 0
+        guard _DSGetBrightness?(displayID, &value) == 0 else { return nil }
+        return Double(value) * 100.0
     }
 
     /// The built-in keeps its own path (DisplayServices, then the IOKit fallbacks, which

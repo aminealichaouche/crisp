@@ -28,6 +28,42 @@ enum DisplayLuminanceService {
         return nits
     }
 
+    /// The built-in panel's SDR white right now, in nits: CoreBrightness' "DisplayNitsKey",
+    /// the value Auto-Brightness steers. A reading, not an estimate. Measured on an M5
+    /// MacBook Pro against the slider: 600 at 100%, 335 at 80%, 140 at 50%. nil where the
+    /// private client or the key is missing.
+    @MainActor static func builtinCurrentNits() -> Double? {
+        let copy = NSSelectorFromString("copyPropertyForKey:")
+        guard let client = brightnessClient, client.responds(to: copy),
+              let value = client.perform(copy, with: "DisplayNitsKey")?.takeRetainedValue() as? NSNumber
+        else { return nil }
+        let nits = value.doubleValue
+        return nits.isFinite && (0...10_000).contains(nits) ? nits : nil
+    }
+
+    /// The built-in panel's peak luminance: the top of its backlight's BrightnessMilliNits range
+    /// (1600 on an XDR MacBook Pro). Extra Brightness can ask for more than this (600 nits at
+    /// 4.0 headroom is 2400), and the panel stops here. Fixed, so read once.
+    static let builtinPeakNits: Double? = {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleARMBacklight"))
+        guard service != IO_OBJECT_NULL else { return nil }
+        defer { IOObjectRelease(service) }
+        guard let parameters = IORegistryEntryCreateCFProperty(
+                  service, "IODisplayParameters" as CFString, kCFAllocatorDefault, 0
+              )?.takeRetainedValue() as? [String: Any],
+              let milliNits = parameters["BrightnessMilliNits"] as? [String: Any],
+              let maximum = number(milliNits["max"]), maximum > 0 else { return nil }
+        let nits = (maximum / 1000).rounded()
+        return plausibleNits.contains(nits) ? nits : nil
+    }()
+
+    /// One CoreBrightness client for the app's lifetime (it holds an XPC connection).
+    @MainActor private static let brightnessClient: NSObject? = {
+        guard dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_LAZY) != nil,
+              let type = NSClassFromString("BrightnessSystemClient") as? NSObject.Type else { return nil }
+        return type.init()
+    }()
+
     private static func builtinMaximumSDRNits(displayID: CGDirectDisplayID) -> Double? {
         guard let dictionary = _CoreDisplayCreateInfoDictionary?(displayID)?.takeRetainedValue()
                 as? [String: Any] else { return nil }

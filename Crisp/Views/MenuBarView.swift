@@ -12,7 +12,7 @@ struct MenuItemIcon: View {
     var active: Bool = true
     /// Optical size compensation: sparse glyphs read smaller than dense ones at the
     /// same point size. Leave at 13 unless a call site needs the nudge.
-    var glyphSize: CGFloat = 13
+    var glyphSize: CGFloat = 11
 
     /// Colored chips keep the filled glyph; the gray inactive chip takes the outline
     /// twin (falling back to the filled name if no outline variant exists).
@@ -29,8 +29,9 @@ struct MenuItemIcon: View {
             .font(.system(size: glyphSize, weight: .regular))
             // Full label strength, not .secondary: color, not glyph dimness, marks inactive.
             .foregroundColor(active ? .white : .primary)
-            .frame(width: 26, height: 26)
-            .background(Circle().fill(active ? color : Color.primary.opacity(0.10)))
+            // 22 pt, with 26 pt rows: the compact metrics of the Wakeful menu.
+            .frame(width: 22, height: 22)
+            .background(Circle().fill(active ? color : Color.clear))
             // Same curve as the panel's section reveal, so a toggle that recolors its
             // icon and glides a section open move together.
             .animation(.panelResize, value: active)
@@ -170,7 +171,7 @@ struct SectionDivider: View {
         Divider()
             .opacity(0.5)
             .padding(.horizontal, 12)
-            .padding(.vertical, 3)
+            .padding(.vertical, 2)
     }
 }
 
@@ -205,12 +206,11 @@ struct SectionHeader: View {
     let title: String
     var body: some View {
         Text(LocalizedStringKey(title))
-            .font(.callout)
-            .fontWeight(.semibold)
+            .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(Color.groupHeader)
             .padding(.horizontal, 12)
             .padding(.top, 4)
-            .padding(.bottom, 3)
+            .padding(.bottom, 2)
     }
 }
 
@@ -251,7 +251,7 @@ struct ExpandableRow: View {
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
         // Highlight on hover only. The native Wi-Fi "Other Networks" header
         // stays flat when expanded (just the chevron rotates), so we do too.
         .menuRowHover(isHovered)
@@ -271,42 +271,6 @@ struct ExpandableRow: View {
     }
 }
 
-// MARK: - UpdateRow
-
-/// Update notice styled like every other menu row (icon badge + label + hover),
-/// instead of a tinted banner, matching the native panel look.
-struct UpdateRow: View {
-    let version: String
-    let action: () -> Void
-    @State private var isHovered = false
-
-    var body: some View {
-        HStack {
-            MenuItemIcon(systemName: "arrow.down.to.line", color: .green)
-            Text("Update Available").font(.body)
-            Spacer()
-            Text("v\(version)")
-                .font(.caption)
-                .foregroundColor(.secondary)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 3)
-        .menuRowHover(isHovered)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard PanelOpenGuard.allowsActivation else { return }
-            action()
-        }
-        .onHover { hovering in
-            isHovered = hovering
-            if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-        }
-        .accessibilityLabel("Update available, version \(version)")
-        .accessibilityHint("Click to open the release page")
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
 // MARK: - SettingSwitchRow
 
 /// A switch row: the panel's icon row, or a plain form toggle in Advanced Settings, which
@@ -316,84 +280,50 @@ struct SettingSwitchRow: View {
     let icon: String
     let color: Color
     let label: LocalizedStringKey
+    /// A line under the label, in the panel and in Advanced Settings alike.
+    var detail: Text?
     @Binding var isOn: Bool
     var disabled = false
 
     var body: some View {
         if inForm {
-            Toggle(label, isOn: $isOn).disabled(disabled)
-        } else {
-            HStack {
-                MenuItemIcon(systemName: icon, color: color, active: isOn)
-                Text(label)
-                    .font(.body)
-                Spacer()
-                Toggle("", isOn: $isOn)
-                    .toggleStyle(.switch)
-                    .labelsHidden()
-                    .controlSize(.small)
-                    .disabled(disabled)
+            if let detail {
+                VStack(alignment: .leading, spacing: 2) {
+                    Toggle(label, isOn: $isOn).disabled(disabled)
+                    detail.font(.subheadline).foregroundStyle(.secondary)
+                }
+            } else {
+                Toggle(label, isOn: $isOn).disabled(disabled)
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 3)
+        } else {
+            PanelToggleRow(icon: icon, title: label, detail: detail, isOn: isOn, disabled: disabled) { isOn.toggle() }
         }
     }
 }
 
-// MARK: - SupportRow
-
-/// Optional "buy me a coffee" link at the bottom of Settings, styled as a normal
-/// menu row so it's as findable as the update row. Never a popup or launch-time nag.
-struct SupportRow: View {
-    // Owned by the parent (SettingsView) so its panel-close handler can collapse it,
-    // like every other submenu.
-    @Binding var expanded: Bool
-
-    // Shared with Advanced Settings > About.
-    static let kofi = "https://ko-fi.com/didriksg"
-    static let afdian = "https://ifdian.net/a/didriksg"
-    static let github = "https://github.com/sponsors/didriksg"
-
-    /// Payment region can't be detected reliably in a sideloaded app, so the submenu
-    /// lists every link and this only orders them: mainland China needs Afdian's
-    /// WeChat/Alipay over the Stripe-based Ko-fi/GitHub checkouts.
-    static var prefersChinese: Bool {
-        Locale.current.region?.identifier == "CN"
-            || Bundle.main.preferredLocalizations.first?.hasPrefix("zh-Hans") == true
-    }
-
-    /// Drop the "(Afdian)" romanization when the UI itself is Chinese (keyed on UI
-    /// language, not region).
-    static var afdianTitle: String {
-        Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true
-            ? "爱发电" : "爱发电 (Afdian)"
-    }
+/// Opens the welcome walkthrough again, with its App Signing and brightness keys setup.
+private struct WelcomeRow: View {
+    @State private var isHovered = false
 
     var body: some View {
-        VStack(spacing: 0) {
-            ExpandableRow(
-                icon: "heart.fill",
-                iconColor: .pink,
-                label: "Support Crisp",
-                isExpanded: $expanded
-            )
-
-            // Always laid out so the curtain glides the links open with the panel spring
-            // instead of popping to full height.
-            VStack(spacing: 0) {
-                if Self.prefersChinese {
-                    SupportLinkRow(title: Self.afdianTitle, url: Self.afdian)
-                    SupportLinkRow(title: "Ko-fi", url: Self.kofi)
-                    SupportLinkRow(title: "GitHub Sponsors", url: Self.github)
-                } else {
-                    SupportLinkRow(title: "Ko-fi", url: Self.kofi)
-                    SupportLinkRow(title: "GitHub Sponsors", url: Self.github)
-                    SupportLinkRow(title: Self.afdianTitle, url: Self.afdian)
-                }
-            }
-            .padding(.leading, 8)
-            .curtainReveal(expanded)
+        HStack(spacing: 8) {
+            MenuItemIcon(systemName: "hand.wave.fill", active: false)
+                .accessibilityHidden(true)
+            Text("Welcome & Setup…")
+                .font(.body)
+            Spacer()
         }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 2)
+        .menuRowHover(isHovered)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard PanelOpenGuard.allowsActivation else { return }
+            WelcomeWindowController.shared.show()
+        }
+        .onHover { isHovered = $0 }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -412,7 +342,7 @@ private struct AdvancedSettingsRow: View {
             Spacer()
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 3)
+        .padding(.vertical, 2)
         .menuRowHover(isHovered)
         .contentShape(Rectangle())
         .onTapGesture {
@@ -425,48 +355,14 @@ private struct AdvancedSettingsRow: View {
     }
 }
 
-/// One external-link row inside the Support submenu: a label with the ↗ affordance
-/// that opens the platform's page in the browser. Brand names are verbatim so they
-/// are never localized or number-grouped.
-private struct SupportLinkRow: View {
-    let title: String
-    let url: String
-    @State private var isHovered = false
-
-    var body: some View {
-        HStack {
-            Text(verbatim: title)
-                .font(.body)
-            Spacer()
-            Image(systemName: "arrow.up.forward")
-                .font(.caption)
-                .foregroundColor(.secondary)
-                .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 3)
-        .menuRowHover(isHovered)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            guard let link = URL(string: url) else { return }
-            NSWorkspace.shared.open(link)
-        }
-        .onHover { hovering in
-            isHovered = hovering
-            if hovering { NSCursor.pointingHand.push() } else { NSCursor.pop() }
-        }
-        .accessibilityLabel(Text(verbatim: title))
-        .accessibilityAddTraits(.isButton)
-    }
-}
-
 // MARK: - SettingsView
 
 struct SettingsView: View {
     @ObservedObject private var settings = SettingsService.shared
+    /// Sync External Brightness, which makes the Combined slider redundant.
+    @ObservedObject private var autoBrightness = AutoBrightnessService.shared
     // SettingsView stays mounted across panel opens, so expansion state must be reset
     // explicitly on close like every other section.
-    @State private var showSupport = false
     // AXIsProcessTrusted() isn't observable, so re-read it on every open (below) or the
     // section shows stale state after the user grants/revokes in System Settings. (vx44)
     @State private var isTrusted = AXIsProcessTrusted()
@@ -489,27 +385,17 @@ struct SettingsView: View {
 
         var body: some View {
             VStack(alignment: .leading, spacing: 6) {
-                Toggle(isOn: Binding(
-                    get: { requesting },
-                    set: { on in
-                        requesting = on
-                        if on {
-                            BrightnessKeyService.requestAccess()
-                        } else {
-                            BrightnessKeyService.shared.stop()
-                        }
-                    }
-                )) {
-                    HStack(spacing: 8) {
-                        MenuItemIcon(systemName: "keyboard", color: .accentColor, active: requesting)
-                            .accessibilityHidden(true)
-                        Text("Use brightness keys on external displays")
-                            .font(.body)
-                        Spacer()
+                PanelToggleRow(icon: "keyboard",
+                               title: "Use brightness keys on external displays and for Extra Brightness",
+                               isOn: requesting) {
+                    requesting.toggle()
+                    if requesting {
+                        BrightnessKeyService.requestAccess()
+                    } else {
+                        BrightnessKeyService.shared.stop()
                     }
                 }
-                .toggleStyle(.switch)
-                .controlSize(.small)
+                .padding(.horizontal, -12)
 
                 // swiftlint:disable:next line_length - localized literal, splitting would change its catalog key
                 Text("Brightness keys need Accessibility access to redirect them to external displays. Grant it once and they start working, no restart.")
@@ -536,44 +422,33 @@ struct SettingsView: View {
             // Hidden unless more than one brightness slider exists, or "combined" would
             // just duplicate the single slider.
             if physicalDisplays.count > 1 {
-                Toggle(isOn: Binding(
-                    get: { settings.showCombinedBrightness },
-                    set: { newValue in withAnimation(.panelResize) { settings.showCombinedBrightness = newValue } }
-                )) {
-                    HStack(spacing: 8) {
-                        MenuItemIcon(systemName: "sun.min.fill", color: .yellow, active: settings.showCombinedBrightness)
-                            .accessibilityHidden(true)
-                        Text("Show Combined Brightness")
-                            .font(.body)
-                        Spacer()
-                    }
+                PanelToggleRow(icon: "sun.min.fill", title: "Show Combined Brightness",
+                               detail: autoBrightness.isEnabled
+                                   ? Text("Not needed while Sync External Brightness moves them together") : nil,
+                               isOn: settings.showCombinedBrightness && !autoBrightness.isEnabled,
+                               disabled: autoBrightness.isEnabled) {
+                    withAnimation(.panelResize) { settings.showCombinedBrightness.toggle() }
                 }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 3)
             }
 
             // Only where the combined volume slider can appear: with the volume sliders
             // shown and two or more externals with DDC speaker volume.
             if settings.showVolumeSliders,
                physicalDisplays.filter({ !$0.isBuiltin && $0.volumeSupported }).count > 1 {
-                Toggle(isOn: Binding(
-                    get: { settings.showCombinedVolume },
-                    set: { newValue in withAnimation(.panelResize) { settings.showCombinedVolume = newValue } }
-                )) {
-                    HStack(spacing: 8) {
-                        MenuItemIcon(systemName: "hifispeaker.2.fill", color: .blue, active: settings.showCombinedVolume)
-                            .accessibilityHidden(true)
-                        Text("Show Combined Volume")
-                            .font(.body)
-                        Spacer()
-                    }
+                PanelToggleRow(icon: "hifispeaker.2.fill", title: "Show Combined Volume",
+                               isOn: settings.showCombinedVolume) {
+                    withAnimation(.panelResize) { settings.showCombinedVolume.toggle() }
                 }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 3)
+            }
+
+            PanelToggleRow(icon: "sun.max.fill", title: "Show Brightness in Nits",
+                           isOn: settings.showBrightnessNits) {
+                settings.showBrightnessNits.toggle()
+            }
+
+            PanelToggleRow(icon: "arrow.up.backward.and.arrow.down.forward.square", title: "Show Resolution Slider",
+                           isOn: settings.showResolutionSlider) {
+                withAnimation(.panelResize) { settings.showResolutionSlider.toggle() }
             }
 
             // Asks for Accessibility while it is missing: without it the brightness keys only
@@ -583,18 +458,16 @@ struct SettingsView: View {
                 BrightnessKeysPermissionNotice()
             }
 
+            WelcomeRow()
+
             AdvancedSettingsRow(action: openAdvancedSettings)
 
             SectionDivider()
 
-            Text("Crisp v\(UpdateService.shared.currentVersion)")
+            Text("Crisp v\(AppVersion.current)")
                 .font(.caption)
                 .foregroundColor(.secondaryReadable)
                 .padding(.horizontal, 12)
-
-            // Tucked next to the version stamp where "about" info lives; no popup, no
-            // launch nag, every feature stays free.
-            SupportRow(expanded: $showSupport)
         }
         .padding(.vertical, 6)
         .onReceive(NotificationCenter.default.publisher(for: .crispPanelDidOpen)) { _ in
@@ -608,9 +481,6 @@ struct SettingsView: View {
             // closing and reopening the panel.
             isTrusted = AXIsProcessTrusted()
             if isTrusted { BrightnessKeyService.shared.start() }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: .crispPanelDidClose)) { _ in
-            showSupport = false
         }
     }
 }
@@ -627,6 +497,8 @@ struct DisplayRowView: View {
     @State private var busy = false
 
     let isExpanded: Bool
+    /// The first display row reads "Crisp · <display>": the panel's title, on the same line.
+    var showsAppName = false
     let onToggleExpand: () -> Void
 
     /// Same rule as the Disconnect row: never offered for the last viewable screen.
@@ -652,11 +524,10 @@ struct DisplayRowView: View {
         // Native Display panel style: bold name, gray subtitle, chevron, no icon chip.
         HStack {
             VStack(alignment: .leading, spacing: 1) {
-                Text(display.name)
-                    .fontWeight(.semibold)
+                title
                     .lineLimit(1)
                     .truncationMode(.tail)
-                if let mode = display.currentDisplayMode {
+                if !settings.showResolutionSlider, let mode = display.currentDisplayMode {
                     Text(mode.resolutionString)
                         .font(.caption)
                         .foregroundColor(.secondary)
@@ -667,14 +538,8 @@ struct DisplayRowView: View {
             if showsSwitch {
                 // Holds the space; the live switch is the overlay below.
                 connectionSwitch.hidden()
-            } else {
-                // The switch takes the chevron's place at the edge, as in the Wi-Fi menu header.
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundColor(.secondary)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .accessibilityHidden(true)
             }
+            // No chevron: the lip at the bottom of the section opens it.
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
@@ -712,6 +577,17 @@ struct DisplayRowView: View {
         .overlay(alignment: .trailing) {
             if showsSwitch { connectionSwitch.padding(.trailing, 14) }
         }
+    }
+
+    private var title: Text {
+        var name = AttributedString(display.name)
+        name.font = .body.weight(.semibold)
+        guard showsAppName else { return Text(name) }
+        var app = AttributedString("Crisp")
+        app.font = .body.weight(.semibold)
+        var dot = AttributedString(" · ")
+        dot.foregroundColor = .secondary
+        return Text(app + dot + name)
     }
 
     private var connectionSwitch: some View {

@@ -40,7 +40,7 @@ struct SavePresetView: View {
                     }
                     // Padding inside the label so the tappable area matches the hover highlight.
                     .padding(.horizontal, 12)
-                    .padding(.vertical, 3)
+                    .padding(.vertical, 2)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

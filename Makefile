@@ -9,6 +9,8 @@
 #
 # Distributable DMG:
 #   make build      signed universal (arm64 + x86_64) DMG via scripts/release.sh (dry run)
+#   make app        same build; the ready-to-use app is build/Crisp.app
+#   make install    build, then copy build/Crisp.app into /Applications and launch it
 #   make dmg        DMG via Xcode (scripts/build-dmg.sh; needs full Xcode + xcodegen)
 #   make release ARGS="vX.Y.Z notes.md --publish"   full release (see scripts/release.sh)
 #
@@ -36,17 +38,11 @@ SWIFT_SOURCES := Crisp/App/*.swift Crisp/Models/*.swift Crisp/Services/*.swift \
 SWIFTC_FLAGS := -O -swift-version 6 -parse-as-library \
                 -import-objc-header Crisp/Crisp-Bridging-Header.h \
                 -framework AppKit -framework SwiftUI -framework IOKit -framework CoreAudio \
-                -F vendor/Sparkle -framework Sparkle \
                 -Xlinker -rpath -Xlinker @executable_path/../Frameworks \
                 -Xlinker -undefined -Xlinker dynamic_lookup
 
 .DEFAULT_GOAL := help
-.PHONY: help dev compile test lint loc-check typecheck-x86 check build dmg release clean vendor
-
-# Sparkle framework, pinned + cached in vendor/ (needed to compile and to
-# generate the Xcode project's framework reference).
-vendor:
-	@./scripts/fetch-sparkle.sh
+.PHONY: help dev compile test lint loc-check typecheck-x86 check build app install publish dmg release clean
 
 help:
 	@echo "Crisp — make targets:"
@@ -55,6 +51,9 @@ help:
 	@echo "  make test       generate the Xcode project and run unit tests"
 	@echo "  make check      lint + tests + x86_64 typecheck + localization keys, everything CI enforces"
 	@echo "  make build      signed universal DMG, needs Xcode (scripts/release.sh v$(VERSION))"
+	@echo "  make app        build build/Crisp.app"
+	@echo "  make install    build, copy into /Applications, launch"
+	@echo "  make publish    build DMG + source zip, publish to the NAS folder (old ones to Old/)"
 	@echo "  make dmg        DMG via Xcode (scripts/build-dmg.sh)"
 	@echo "  make release ARGS=\"vX.Y.Z notes.md --publish\"   full release (scripts/release.sh)"
 	@echo "  make clean      remove build artifacts (Crisp-bin, build/, Crisp.dmg)"
@@ -62,7 +61,7 @@ help:
 dev:
 	./dev.sh
 
-compile: vendor
+compile:
 	@echo "==> Compiling Crisp $(VERSION) -> ./Crisp-bin"
 	swiftc $(SWIFTC_FLAGS) $(SWIFT_SOURCES) -o Crisp-bin
 	@echo "Done. ./Crisp-bin built (not swapped into the app; use 'make dev' for that)."
@@ -70,7 +69,7 @@ compile: vendor
 # Warnings are errors here (the baseline is zero, issue #47), so a PR that
 # introduces one fails make check and CI. `make compile` stays permissive for
 # mid-iteration builds.
-test: vendor
+test:
 	xcodegen generate
 	xcodebuild -quiet test -project Crisp.xcodeproj -scheme Crisp \
 		-destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO \
@@ -84,7 +83,7 @@ lint:
 # must exist in the String Catalog (missing keys silently fall back to English).
 # The export writes every key it extracts into the catalog, so the check would pass
 # for a key the committed catalog lacks. Put the file back before checking it.
-loc-check: vendor
+loc-check:
 	xcodegen generate
 	mkdir -p build && cp Crisp/Resources/Localizable.xcstrings build/Localizable.xcstrings.orig
 	xcodebuild -quiet -exportLocalizations -project Crisp.xcodeproj \
@@ -99,10 +98,10 @@ loc-check: vendor
 # `#if arch(arm64)` block that a caller outside it depends on, which is how #110
 # first failed the hook) breaks the x86_64 slice. Typechecking that slice takes
 # seconds where the universal build takes minutes, so it runs on every check.
-typecheck-x86: vendor
+typecheck-x86:
 	swiftc -typecheck -target x86_64-apple-macos14.0 -swift-version 6 \
 		-parse-as-library -import-objc-header Crisp/Crisp-Bridging-Header.h \
-		-F vendor/Sparkle $(SWIFT_SOURCES)
+		$(SWIFT_SOURCES)
 
 # Everything CI enforces (lint + build + tests + x86_64 slice + localization keys), locally.
 check: lint test typecheck-x86 loc-check
@@ -110,6 +109,25 @@ check: lint test typecheck-x86 loc-check
 
 build:
 	./scripts/release.sh v$(VERSION)
+
+# A complete Crisp.app in build/ (universal, ad-hoc signed), no DMG step needed to use it.
+app: build
+	@echo "Built build/Crisp.app (run 'make install' to copy it into /Applications)."
+
+# Quits a running Crisp, replaces /Applications/Crisp.app with build/Crisp.app, launches it.
+install: build
+	-osascript -e 'quit app "Crisp"' >/dev/null 2>&1
+	@sleep 1
+	rm -rf /Applications/Crisp.app
+	ditto build/Crisp.app /Applications/Crisp.app
+	@# release.sh signed it with this Mac's "Crisp Code Signing" identity when App Signing
+	@# made one (Crisp's welcome), so the Accessibility permission survives the reinstall.
+	open /Applications/Crisp.app
+
+# Build the DMG and a source zip, move the previous pair into the archive folder's Old/,
+# copy the new pair in (scripts/publish-local.sh).
+publish:
+	./scripts/publish-local.sh
 
 dmg:
 	./scripts/build-dmg.sh

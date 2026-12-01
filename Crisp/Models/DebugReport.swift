@@ -14,8 +14,10 @@ enum DebugReport {
 
     /// `allRuns` false: the log covers only Crisp's current run (the reader could not open
     /// the full log store), so the heading says so.
+    /// `settings`: lines about the Mac's settings that change how Crisp behaves (Automatically
+    /// adjust brightness decides the built-in's boost method), listed when there are any.
     static func text(crisp: String, macOS: String, mac: String, displays: [Display],
-                     log: [String], allRuns: Bool) -> String {
+                     settings: [String] = [], log: [String], allRuns: Bool) -> String {
         var lines = ["Crisp \(crisp)", "macOS \(macOS)", "Mac \(mac)", "", "Displays:"]
         for display in displays {
             var kind = [display.isBuiltin ? "built-in" : "external"]
@@ -24,6 +26,9 @@ enum DebugReport {
                 + "vendor 0x\(String(display.vendor, radix: 16)), model 0x\(String(display.model, radix: 16))"
             if let mode = display.mode { line += ", \(mode)" }
             lines.append(line)
+        }
+        if !settings.isEmpty {
+            lines += ["", "Settings:"] + settings.map { "- \($0)" }
         }
         lines += ["", allRuns ? "Log, last 30 minutes:" : "Log, last 30 minutes of this run of Crisp:"]
         lines += log.isEmpty ? ["(no lines)"] : numberingUUIDs(log)
