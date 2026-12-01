@@ -1,0 +1,77 @@
+name: Release
+
+# Builds the DMG and publishes it as a GitHub release whenever main has a version
+# (MARKETING_VERSION in project.yml) that hasn't been released yet. Bump the version,
+# push, and Crisp.dmg appears under Releases a few minutes later. Pushes that keep the
+# version do nothing. To retry a failed build, run it from the Actions tab.
+#
+# The build is ad-hoc signed and not notarized (no Apple Developer account): macOS
+# asks for "Open Anyway" on first launch, and the app's App Signing re-signs the
+# installed copy with the Mac's own "Crisp Code Signing" identity (release notes say so).
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    # Same runner as ci.yml's release-build job, which builds this DMG as a dry run.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for a new version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(grep -E '^[[:space:]]*MARKETING_VERSION:' project.yml | head -1 | sed -E 's/.*"([^"]+)".*/\1/')
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "v$VERSION is already released; nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the DMG
+        if: steps.version.outputs.new == 'true'
+        run: ./scripts/release.sh "v${{ steps.version.outputs.version }}"
+
+      - name: Publish the release
+        if: steps.version.outputs.new == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          PREV=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          SHA=$(shasum -a 256 Crisp.dmg | cut -d' ' -f1)
+          {
+            echo "Crisp (fork) $VERSION, built by GitHub Actions from ${GITHUB_SHA:0:7}."
+            echo
+            echo "**First launch:** this build isn't notarized, so macOS blocks it the first time. Drag Crisp to Applications, open it once, then choose **Open Anyway** in System Settings > Privacy & Security."
+            echo
+            echo "**Brightness keys:** click **Set Up App Signing** (in the welcome tour, or Advanced Settings > App Signing) so macOS keeps the keys' Accessibility permission. Click it again after each update."
+            echo
+            if [ -n "$PREV" ]; then
+              echo "### Changes since $PREV"
+              echo
+              git log --no-merges --format='- %s' "$PREV..HEAD"
+            else
+              echo "First release of this fork. The README lists what it changes from upstream Crisp."
+            fi
+            echo
+            echo "SHA-256 of Crisp.dmg: \`$SHA\`"
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" Crisp.dmg --target "$GITHUB_SHA" \
+            --title "Crisp (fork) $VERSION" --notes-file "$RUNNER_TEMP/notes.md"

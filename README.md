@@ -46,13 +46,17 @@ Crisp is a lightweight, native macOS menu bar app for controlling external monit
 
 **Removed**
 - **Keep Awake** (and its managed-Mac setting).
-- **The Sparkle auto-updater**: this fork never checks for or downloads updates. To update, pull and rebuild.
+- **The Sparkle auto-updater**: this fork never checks for or downloads updates. To update, download the latest release, or pull and rebuild.
 
 Version numbers restart at 1.0.0 and don't follow upstream's.
 
 ## Install
 
-This fork has no prebuilt releases, so you build it yourself:
+Download [`Crisp.dmg`](https://github.com/aminealichaouche/crisp/releases/latest/download/Crisp.dmg) from the [latest release](https://github.com/aminealichaouche/crisp/releases/latest) and drag Crisp to Applications. GitHub Actions builds it from this repo whenever the version changes.
+
+Releases aren't notarized: this fork has no Apple Developer account. So the first time you open Crisp, macOS blocks it. Choose **Open Anyway** in System Settings > Privacy & Security, and it opens normally after that.
+
+Or build it yourself (needs Xcode, which the build uses for the Shortcuts actions):
 
 ```sh
 git clone https://github.com/aminealichaouche/crisp.git
@@ -60,12 +64,9 @@ cd crisp
 make install    # builds build/Crisp.app, copies it into /Applications, launches it
 ```
 
-You need Xcode, which the build uses for the Shortcuts actions. To update later, run `git pull`, then `make install` again.
-
 Some things to know:
 - It uses upstream's bundle ID (`com.crisp.app`), so it **replaces an installed Crisp and keeps its settings**. Don't run both.
-- Builds aren't notarized. A copy you build yourself opens normally. If you move a built DMG to another Mac, macOS may block the first launch until you allow it under System Settings > Privacy & Security.
-- For brightness keys that keep working across rebuilds, run App Signing once from the welcome tour, then allow Crisp in System Settings > Privacy & Security > Accessibility.
+- For brightness keys, click **Set Up App Signing** in the welcome tour (or Advanced Settings > App Signing), then allow Crisp in System Settings > Privacy & Security > Accessibility. App Signing signs your copy with a certificate made on your Mac, so macOS remembers the permission. Click it again after installing a downloaded update. Once it's set up, copies you build yourself are signed automatically.
 
 ## Features
 
