@@ -522,17 +522,32 @@ final class BrightnessBoostService {
     }
 
     /// The built-in's SDR white at 100%, the base Extra Brightness multiplies: read while the
-    /// panel sits at 100% (where a boost keeps it), otherwise the last such reading, kept across
-    /// launches. Auto-brightness moves it with the room, so it is refreshed whenever it can be.
+    /// panel sits at 100% (where a boost keeps it), kept across launches. Auto-brightness moves
+    /// it with the room, so it is refreshed whenever it can be, but only from a reading that has
+    /// held within 1% for a second with the panel at 100% all along: NitsPhysical trails the
+    /// panel, and builtinSDRNits caches for half a second, so the first readings after a drag up
+    /// to 100% are from the level it came from. Taken at once, 13 and 204 nits did, and the
+    /// slider's 600-nit notch jumped to 180% until the next reading put it back.
     private func builtinWhiteAtFull(for displayID: CGDirectDisplayID) -> Double? {
         guard (BrightnessService.shared.liveNativeBrightness(for: displayID) ?? 0) >= 99.5,
-              let white = builtinSDRNits()?.physical, white > 0 else { return whiteAtFull }
-        if abs(white - (whiteAtFull ?? 0)) >= 1 {
+              let white = builtinSDRNits()?.physical, white > 0 else {
+            whiteCandidate = nil
+            return whiteAtFull
+        }
+        let now = Date()
+        guard let candidate = whiteCandidate, abs(white - candidate.nits) <= candidate.nits * 0.01 else {
+            whiteCandidate = (nits: white, since: now)
+            return whiteAtFull
+        }
+        if now.timeIntervalSince(candidate.since) >= 1, abs(white - (whiteAtFull ?? 0)) >= 1 {
             whiteAtFull = white
             UserDefaults.standard.set(white, forKey: Self.whiteAtFullKey)
         }
-        return white
+        return whiteAtFull
     }
+
+    /// A white read at 100% that has not held long enough to count yet (builtinWhiteAtFull).
+    private var whiteCandidate: (nits: Double, since: Date)?
 
     private static let whiteAtFullKey = "crisp.BuiltinWhiteAtFull"
     private var whiteAtFull: Double? = {
