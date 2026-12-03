@@ -461,13 +461,12 @@ final class BrightnessBoostService {
         return Double(red.prefix(Int(count)).max() ?? 0)
     }
 
-    /// The built-in's boost ceiling: live headroom, but no further than the panel's peak. macOS
-    /// reported 4.0 headroom at 600 nits on a 1600-nit panel (M5 MacBook Pro), so the top quarter
-    /// of the slider asked for light the panel cannot make: white stayed at 1600 while the extra
-    /// scale lifted mid-tones and flattened highlights, a different look under the same 1600
-    /// readout. Capped at peak / SDR white (2.67 there), every step is real light. The physical
-    /// white: in sunlight macOS lifts it to 1000 with the level still at 600, and the headroom
-    /// drops to 1.6 to match; against the level the cap would read 2.67 and stop nothing.
+    /// The built-in's boost ceiling: live headroom, but no further than the panel's peak over its
+    /// physical SDR white, so every step asks for light the panel can make. Fully ramped, macOS's
+    /// headroom is that ratio already (4.0 at 400 nits indoors, 1.6 at 1000 in sunlight, on a
+    /// 1600-nit M5 Max 16"); the cap is for a Mac that reports more. Against the level's white
+    /// (600 in both), the cap was 2.67 indoors and stopped MAX near 1070 nits, two thirds of
+    /// the way: the 4.0 that looked like asking for 2400 nits was 400 x 4.0, exactly the peak.
     private func builtinCeiling(for displayID: CGDirectDisplayID) -> Double {
         let current = currentHeadroom(for: displayID)
         let reading = builtinSDRNits()

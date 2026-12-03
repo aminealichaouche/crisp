@@ -29,14 +29,16 @@ enum DisplayLuminanceService {
     }
 
     /// The built-in panel's SDR white right now, in nits, as the panel gives it: CoreBrightness'
-    /// "NitsPhysical", the brightness level's white (builtinLevelNits) times "AuroraFactor",
-    /// macOS's outdoor boost. In bright light Auto-Brightness lifts SDR white past the level's
-    /// top ("DisplayNitsMaxSDR", 600 on an XDR MacBook Pro) up to "DisplayNitsMaxAurora" (1000),
-    /// and the EDR headroom shrinks to match. Measured on an M5 Max 16" in sunlight at 100%
-    /// (macOS 27.2): level 600, factor 1.667, physical 1000, headroom 1.6 (1600 / 1000), the
-    /// same at 150%, so the EDR boost is not in it. Read from the level alone, the readout said
-    /// 600 at 100% and 960 at MAX while the panel gave 1000 and 1600. Without NitsPhysical, the
-    /// level times the factor. A reading, not an estimate; nil where neither can be read.
+    /// "NitsPhysical" (DisplayServices' linear level times 600). The brightness level's white
+    /// (builtinLevelNits) is what the slider asks for; with Automatically adjust brightness on,
+    /// macOS fits it to the room: at 100%, 400 nits indoors (linear 0.667) and up to 1000 in
+    /// direct sunlight ("AuroraFactor" 1.667, "DisplayNitsMaxAurora"), the level saying 600 in
+    /// both. macOS's EDR headroom follows this reading, not the level: fully ramped it is the
+    /// 1600 peak over it, 4.0 at 400 and 1.6 at 1000 (M5 Max 16", macOS 27.2). The boost is not
+    /// in it (1000 at 100% and at 150%). From the level alone, the readout said 600 at 100%
+    /// indoors and 960 at MAX in sunlight while the panel gave 400 and 1600. Without
+    /// NitsPhysical, the level times AuroraFactor. A reading, not an estimate; nil where neither
+    /// can be read.
     @MainActor static func builtinCurrentNits() -> Double? {
         if let physical = brightnessProperty("NitsPhysical") { return physical }
         guard let level = builtinLevelNits() else { return nil }
