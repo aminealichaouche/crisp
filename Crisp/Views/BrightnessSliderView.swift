@@ -79,6 +79,8 @@ struct BrightnessSliderView: View {
     @State private var nativeLinear: Double?
     /// The built-in's live SDR nits from CoreBrightness, for the readout.
     @State private var builtinNits: Double?
+    /// The panel is open: the built-in's readout re-reads while it is.
+    @State private var panelShown = false
     /// The thumb sits in the 100% detent (see detented(_:)), for the haptic on the way in.
     @State private var inDetent = false
     @ObservedObject private var settings = SettingsService.shared
@@ -123,6 +125,19 @@ struct BrightnessSliderView: View {
             refreshNativeLinear()
             try? await Task.sleep(nanoseconds: 250_000_000)
             if !Task.isCancelled { refreshNativeLinear() }
+        }
+        // The built-in's white also moves with the slider still: Auto-Brightness, and in sunlight
+        // macOS's outdoor boost (DisplayLuminanceService.builtinCurrentNits), which ramps over
+        // seconds. So re-read on every open and every two seconds while the panel shows; the view
+        // mounts once, so the open and close notifications say when.
+        .onReceive(NotificationCenter.default.publisher(for: .crispPanelDidOpen)) { _ in panelShown = true }
+        .onReceive(NotificationCenter.default.publisher(for: .crispPanelDidClose)) { _ in panelShown = false }
+        .task(id: panelShown) {
+            guard panelShown, display.isBuiltin, !inForm else { return }
+            while !Task.isCancelled {
+                if settings.showBrightnessNits { refreshNativeLinear() }
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: BrightnessService.routeChanged)) { _ in
             updateDDCStatus()

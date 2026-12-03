@@ -439,7 +439,7 @@ final class BrightnessBoostService {
             display.brightness, display.maxBrightness,
             native.map { String(format: "%.1f", $0) } ?? "?",
             linear.map { String(format: "%.3f", $0) } ?? "?",
-            builtinSDRNits().map { String(Int($0.rounded())) } ?? "?",
+            builtinSDRNits()?.logText ?? "?",
             currentHeadroom(for: id), potentialHeadroom(for: id),
             builtinAutoBrightness(for: id).map { $0 ? "on" : "off" } ?? "unknown",
             usesColorTable(for: id) ? "color table" : "overlay",
@@ -465,10 +465,13 @@ final class BrightnessBoostService {
     /// reported 4.0 headroom at 600 nits on a 1600-nit panel (M5 MacBook Pro), so the top quarter
     /// of the slider asked for light the panel cannot make: white stayed at 1600 while the extra
     /// scale lifted mid-tones and flattened highlights, a different look under the same 1600
-    /// readout. Capped at peak / SDR white (2.67 there), every step is real light.
+    /// readout. Capped at peak / SDR white (2.67 there), every step is real light. The physical
+    /// white: in sunlight macOS lifts it to 1000 with the level still at 600, and the headroom
+    /// drops to 1.6 to match; against the level the cap would read 2.67 and stop nothing.
     private func builtinCeiling(for displayID: CGDirectDisplayID) -> Double {
         let current = currentHeadroom(for: displayID)
-        let sdr = builtinSDRNits()
+        let reading = builtinSDRNits()
+        let sdr = reading?.physical
         let peak = trustedBuiltinPeakNits()
         // Not ramped yet: the real headroom, so overlayFactor's pending nudge still asks
         // macOS to ramp. A trusted peak is at least 1.5x SDR, so the cap never drops a
@@ -477,7 +480,7 @@ final class BrightnessBoostService {
         if current > BrightnessBoostMath.hdrReadyThreshold, let peak, let sdr, sdr > 0 {
             ceiling = min(current, peak / sdr)
         }
-        logCeiling(current: current, peak: peak, sdr: sdr, ceiling: ceiling)
+        logCeiling(current: current, peak: peak, sdr: reading, ceiling: ceiling)
         return ceiling
     }
 
@@ -486,33 +489,52 @@ final class BrightnessBoostService {
     /// maximum there instead capped the boost at 1x, the readout stuck at 600 nits and every
     /// step past 100% alike (a 14" MacBook Pro), so a peak that close to SDR is ignored and
     /// the boost rides macOS's headroom alone. Without an SDR reading, 1000 nits or more.
+    /// Against the brightness level's white, not the physical one: this asks what the backlight
+    /// reports, and sunlight lifting SDR white to 1000 says nothing about that.
     func trustedBuiltinPeakNits() -> Double? {
         guard let peak = DisplayLuminanceService.builtinPeakNits else { return nil }
-        guard let sdr = builtinSDRNits(), sdr > 0 else { return peak >= 1000 ? peak : nil }
+        guard let sdr = builtinSDRNits()?.level, sdr > 0 else { return peak >= 1000 ? peak : nil }
         return peak >= sdr * 1.5 ? peak : nil
     }
 
     private static let boostLog = Logger(subsystem: "com.crisp.app", category: "boost")
 
     /// One line whenever the inputs move, so Copy Debug Info shows what a Mac reports.
-    private func logCeiling(current: Double, peak: Double?, sdr: Double?, ceiling: Double) {
+    private func logCeiling(current: Double, peak: Double?, sdr: BuiltinSDR?, ceiling: Double) {
         let line = String(format: "built-in boost: headroom %.2f, SDR %@ nits, raw peak %@ nits, trusted peak %@, ceiling %.2f",
-                          current, sdr.map { String(Int($0.rounded())) } ?? "unknown",
+                          current, sdr?.logText ?? "unknown",
                           DisplayLuminanceService.builtinPeakNits.map { String(Int($0)) } ?? "unknown",
                           peak.map { String(Int($0)) } ?? "no", ceiling)
         logChange("ceiling", line)
     }
 
-    /// CoreBrightness' SDR white, read at most every half second: the fast headroom poll asks
-    /// at 60 Hz, and the value only moves with the panel's own brightness.
-    private func builtinSDRNits() -> Double? {
-        if let cached = sdrNitsCache, Date().timeIntervalSince(cached.at) < 0.5 { return cached.nits }
-        let nits = DisplayLuminanceService.builtinCurrentNits()
-        sdrNitsCache = nits.map { (nits: $0, at: Date()) }
-        return nits
+    /// The built-in's SDR white two ways (DisplayLuminanceService): what the panel gives, the
+    /// outdoor boost included, and what the brightness level asks for.
+    private struct BuiltinSDR {
+        let physical: Double
+        let level: Double
+
+        /// "1000 (level 600)" while macOS's outdoor boost is on, "600" otherwise.
+        var logText: String {
+            let text = String(Int(physical.rounded()))
+            return abs(physical - level) < 1 ? text : "\(text) (level \(Int(level.rounded())))"
+        }
     }
 
-    private var sdrNitsCache: (nits: Double, at: Date)?
+    /// CoreBrightness' SDR white, read at most every half second: the fast headroom poll asks
+    /// at 60 Hz, and it only moves with the panel's own brightness and the ambient light.
+    private func builtinSDRNits() -> BuiltinSDR? {
+        if let cached = sdrNitsCache, Date().timeIntervalSince(cached.at) < 0.5 { return cached.sdr }
+        guard let physical = DisplayLuminanceService.builtinCurrentNits() else {
+            sdrNitsCache = nil
+            return nil
+        }
+        let sdr = BuiltinSDR(physical: physical, level: DisplayLuminanceService.builtinLevelNits() ?? physical)
+        sdrNitsCache = (sdr: sdr, at: Date())
+        return sdr
+    }
+
+    private var sdrNitsCache: (sdr: BuiltinSDR, at: Date)?
 
     /// Headroom that counts as engaged for the color table: above the 1.2 macOS rests at with no
     /// EDR content on screen (both an M5 Max on macOS 27.2.1 and an M5 Pro on 27.0).
