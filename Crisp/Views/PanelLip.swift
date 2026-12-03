@@ -49,10 +49,11 @@ struct DisplayLipBlock: View {
     }
 }
 
-/// Top right of the panel, at the end of the first display row: opens every display's section
-/// (Expand All, a chevron pointing down) when everything is folded, or folds everything while
-/// any section, Settings or Tools is open (Fold All, the chevron flipped up). Expand All leaves the dropdowns inside closed; Fold All
-/// closes those too, and Settings and Tools (PanelSectionState.foldAll).
+/// Top right of the panel, at the end of the first display row: opens every display's section,
+/// Settings and Tools (Expand All, a chevron pointing down) when everything is folded, or folds
+/// everything while any of them is open (Fold All, the chevron flipped up). Expand All leaves
+/// the dropdowns inside closed (resolutions, Virtual Displays, Arrangement and the like); Fold
+/// All closes those too (PanelSectionState.foldAll).
 struct FoldAllButton: View {
     @ObservedObject var state: PanelSectionState
     @EnvironmentObject var displayManager: DisplayManager
@@ -84,7 +85,13 @@ struct FoldAllButton: View {
         .onTapGesture {
             guard PanelOpenGuard.allowsActivation else { return }
             withAnimation(.panelResize) {
-                if foldsAll { state.foldAll() } else { state.expandedDisplayIDs = ids }
+                if foldsAll {
+                    state.foldAll()
+                } else {
+                    state.expandedDisplayIDs = ids
+                    state.showSettings = true
+                    state.showTools = true
+                }
             }
         }
         .help(foldsAll ? Text("Fold All") : Text("Expand All"))
