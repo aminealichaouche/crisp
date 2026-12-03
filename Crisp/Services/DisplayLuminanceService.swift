@@ -54,6 +54,13 @@ enum DisplayLuminanceService {
         brightnessProperty("DisplayNitsKey")
     }
 
+    /// The built-in's full SDR white: CoreBrightness' "DisplayNitsMaxSDR", the level's top
+    /// (600 on an XDR MacBook Pro), which 100% gives with Automatically adjust brightness off.
+    /// With it on, 100% gives less indoors (400) and more in sunlight (1000).
+    @MainActor static func builtinFullSDRNits() -> Double? {
+        brightnessProperty("DisplayNitsMaxSDR").flatMap { plausibleNits.contains($0) ? $0 : nil }
+    }
+
     /// A number CoreBrightness publishes under `key`, when it is finite and 0...10 000.
     @MainActor private static func brightnessProperty(_ key: String) -> Double? {
         let copy = NSSelectorFromString("copyPropertyForKey:")
@@ -65,8 +72,8 @@ enum DisplayLuminanceService {
     }
 
     /// The built-in panel's peak luminance: the top of its backlight's BrightnessMilliNits range
-    /// (1600 on an XDR MacBook Pro). Extra Brightness can ask for more than this (600 nits at
-    /// 4.0 headroom is 2400), and the panel stops here. Fixed, so read once.
+    /// (1600 on an XDR MacBook Pro). Extra Brightness stops here (builtinCeiling caps it at this
+    /// over SDR white). Fixed, so read once.
     static let builtinPeakNits: Double? = {
         let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleARMBacklight"))
         guard service != IO_OBJECT_NULL else { return nil }

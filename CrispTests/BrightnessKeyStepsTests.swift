@@ -82,8 +82,8 @@ final class BrightnessKeyStepsTests: XCTestCase {
 
     func testBelowOneHundredKeepsSixteenStops() {
         XCTAssertEqual(BrightnessKeySteps.next(from: 93.75, up: true, maximum: 200), 100, accuracy: 1e-9)
-        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: false, maximum: 200), 93.75, accuracy: 1e-9)
-        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: true, maximum: 100), 106.25, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: false, maximum: 200), 87.5, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: true, maximum: 100), 112.5, accuracy: 1e-9)
     }
 
     func testFineBoostStepsAreAQuarterOfAPress() {
@@ -91,11 +91,75 @@ final class BrightnessKeyStepsTests: XCTestCase {
     }
 
     func testStopFractionsMatchTheKeys() {
-        XCTAssertEqual(BrightnessKeySteps.stopFractions(maximum: 100).count, 17)
+        XCTAssertEqual(BrightnessKeySteps.stopFractions(maximum: 100).count, 11)
+        XCTAssertEqual(BrightnessKeySteps.volumeStopFractions.count, 17)
         let boosted = BrightnessKeySteps.stopFractions(maximum: 200)
-        XCTAssertEqual(boosted.count, 22)
-        XCTAssertEqual(boosted[16], 0.5, accuracy: 1e-9)  // 100% sits halfway along a 0-200 track
-        XCTAssertEqual(boosted[17], 0.6, accuracy: 1e-9)  // first boost press, 120%
+        XCTAssertEqual(boosted.count, 16)
+        XCTAssertEqual(boosted[10], 0.5, accuracy: 1e-9)  // 100% sits halfway along a 0-200 track
+        XCTAssertEqual(boosted[11], 0.6, accuracy: 1e-9)  // first boost press, 120%
         XCTAssertEqual(boosted.last!, 1, accuracy: 1e-9)
+    }
+
+    // The built-in's 600-nit mark: a stop of its own between the even boost stops.
+    func testMarkIsAStopBothWays() {
+        let marks = [129.25]
+        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: true, maximum: 200, marks: marks), 120, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 120, up: true, maximum: 200, marks: marks), 129.25, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 129.25, up: true, maximum: 200, marks: marks), 140, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 140, up: false, maximum: 200, marks: marks), 129.25, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 129.25, up: false, maximum: 200, marks: marks), 120, accuracy: 1e-9)
+    }
+
+    func testEvenStopNearAMarkGivesWay() {
+        // 122 is within a third of a step (6.67) of 120, so 120 goes.
+        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: true, maximum: 200, marks: [122]), 122, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 122, up: true, maximum: 200, marks: [122]), 140, accuracy: 1e-9)
+    }
+
+    func testMarkHuggingTheEndsIsLeftOut() {
+        XCTAssertEqual(BrightnessKeySteps.next(from: 100, up: true, maximum: 200, marks: [103]), 120, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 180, up: true, maximum: 200, marks: [198]), 200, accuracy: 1e-9)
+    }
+
+    func testMarkThatDriftedDoesNotMoveASliver() {
+        // Landed on the mark at 129.25; the room brightened and it now sits at 128.1.
+        XCTAssertEqual(BrightnessKeySteps.next(from: 129.25, up: false, maximum: 200, marks: [128.1]), 120, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 129.25, up: true, maximum: 200, marks: [128.1]), 140, accuracy: 1e-9)
+    }
+
+    func testFineStepsKeepTheMark() {
+        // Fine boost steps are 5; 130 is within a third of one (1.67) of the mark, so it goes.
+        XCTAssertEqual(BrightnessKeySteps.next(from: 125, up: true, fine: true, maximum: 200, marks: [129.25]), 129.25, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.next(from: 129.25, up: true, fine: true, maximum: 200, marks: [129.25]), 135, accuracy: 1e-9)
+    }
+
+    func testStopFractionsCarryTheMark() {
+        let fractions = BrightnessKeySteps.stopFractions(maximum: 200, marks: [129.25])
+        XCTAssertEqual(fractions.count, 17)
+        XCTAssertEqual(fractions[12], 129.25 / 200, accuracy: 1e-9)
+    }
+
+    // Brightness below 100%: macOS's stops up to 25%, every other one above, ten presses.
+    func testBrightnessStepsAreFineLowCoarseHigh() {
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 0, up: true), 6.25, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 18.75, up: true), 25, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 25, up: true), 37.5, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 37.5, up: false), 25, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 25, up: false), 18.75, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 50, up: true), 62.5, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 50, up: false), 37.5, accuracy: 1e-9)
+        // A level macOS left between two (Control Center, its own keys) moves to the next.
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 43.75, up: true), 50, accuracy: 1e-9)
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 43.75, up: false), 37.5, accuracy: 1e-9)
+        // A rounded readback a hair under a stop still moves a whole step.
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 24.9999, up: true), 37.5, accuracy: 1e-9)
+        var level = 0.0
+        var presses = 0
+        while level < 100 { level = BrightnessKeySteps.next(from: level, up: true, maximum: 200); presses += 1 }
+        XCTAssertEqual(presses, 10)
+        // Fine keeps macOS's quarter-stop grid.
+        XCTAssertEqual(BrightnessKeySteps.nextBrightness(from: 50, up: true, fine: true), 51.5625, accuracy: 1e-9)
+        // Volume keeps sixteen.
+        XCTAssertEqual(BrightnessKeySteps.next(from: 50, up: true), 56.25, accuracy: 1e-9)
     }
 }

@@ -26,6 +26,8 @@ Crisp is a lightweight, native macOS menu bar app for controlling external monit
 **Brightness**
 - **Brightness in nits**: the panel's brightness bar and the on-screen brightness banner show the current brightness in nits. On the built-in display that's a live reading of what the panel gives, so it follows auto-brightness: on an XDR MacBook Pro with it on, 100% read 400 nits indoors and 1000 in direct sunlight. Other displays get an estimate from their rated peak. It's on by default; turn it off under Settings > Show Brightness in Nits.
 - **Extra Brightness badge**: the brightness banner shows a small sun icon whenever you're above 100%.
+- **Fewer brightness key presses**: ten from 0 to 100% instead of sixteen. Up to 25% they're macOS's own steps, for fine control when it's dim; above that, every other one. Option+Shift still moves in quarter steps. Volume keys are unchanged.
+- **A 600-nit stop**: on the built-in with auto-brightness on, 100% is about 400 nits indoors, so 600 (what 100% gives with auto-brightness off) falls inside Extra Brightness. The brightness keys stop there, the banner shows a dot for it, and the slider has a notch that holds the thumb. In sunlight, or with auto-brightness off, 100% already gives 600 and the stop goes away.
 - **Extra Brightness works with auto-brightness off**: on XDR MacBooks, the default boost method adds no light while *Automatically adjust brightness* is off. The fork detects that and switches to a method that works either way. Advanced Settings tells you when auto-brightness is off.
 - **Clearer two-display setups**:
   - Extra Brightness on the built-in shows as paused, not missing, while the built-in mirrors a monitor.

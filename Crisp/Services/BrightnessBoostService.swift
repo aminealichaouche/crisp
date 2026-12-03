@@ -81,7 +81,11 @@ final class BrightnessBoostService {
                 where display.maxBrightness > 100 || self.isEnabled(for: display) {
                     anyBoosted = true
                     self.syncOverlay(for: display)
-                    if display.isBuiltin { self.logBuiltinSnapshot(display) }
+                    if display.isBuiltin {
+                        self.logBuiltinSnapshot(display)
+                        // Keeps the white at 100% current for the 600-nit mark, whatever set 100%.
+                        _ = self.builtinWhiteAtFull(for: display.displayID)
+                    }
                     guard !display.isBuiltin else { continue }
                     guard self.isEnabled(for: display), self.potentialHeadroom(for: display.displayID) <= 1.05 else {
                         self.headroomLossSince.removeValue(forKey: display.displayID)
@@ -495,6 +499,55 @@ final class BrightnessBoostService {
         guard let sdr = builtinSDRNits()?.level, sdr > 0 else { return peak >= 1000 ? peak : nil }
         return peak >= sdr * 1.5 ? peak : nil
     }
+
+    // MARK: - The built-in's full-SDR mark
+
+    /// Where the built-in's slider gives its full SDR white (DisplayNitsMaxSDR, 600 nits on an
+    /// XDR MacBook Pro: what 100% gives with Automatically adjust brightness off) inside Extra
+    /// Brightness: a stop for the keys, a dot on the banner, a notch and detent on the slider.
+    /// Indoors with auto-brightness on, 100% is 400, so 600 is the boost's 1.5x: at 1.5 =
+    /// (peak / white)^t, 129% of a 200% slider on a 1600-nit panel. That ceiling is what macOS's
+    /// headroom settles at (4.0 at 400 nits) and does not dip with the live headroom, so the
+    /// mark stays put under the keys; the readout there says 600 once the headroom is up. nil
+    /// when 100% already gives that much (auto-brightness off, a bright room, sunlight), or
+    /// without a boost range, a trusted peak or a known white at 100%.
+    func builtinFullSDRMark(for display: DisplayInfo) -> Double? {
+        guard display.isBuiltin, display.maxBrightness > 100, isEnabled(for: display),
+              let target = builtinFullSDRNits(),
+              let white = builtinWhiteAtFull(for: display.displayID),
+              let peak = trustedBuiltinPeakNits(),
+              target > white * 1.02, target < peak * 0.98 else { return nil }
+        let t = log(target / white) / log(peak / white)
+        return 100 + t * (display.maxBrightness - 100)
+    }
+
+    /// The built-in's SDR white at 100%, the base Extra Brightness multiplies: read while the
+    /// panel sits at 100% (where a boost keeps it), otherwise the last such reading, kept across
+    /// launches. Auto-brightness moves it with the room, so it is refreshed whenever it can be.
+    private func builtinWhiteAtFull(for displayID: CGDirectDisplayID) -> Double? {
+        guard (BrightnessService.shared.liveNativeBrightness(for: displayID) ?? 0) >= 99.5,
+              let white = builtinSDRNits()?.physical, white > 0 else { return whiteAtFull }
+        if abs(white - (whiteAtFull ?? 0)) >= 1 {
+            whiteAtFull = white
+            UserDefaults.standard.set(white, forKey: Self.whiteAtFullKey)
+        }
+        return white
+    }
+
+    private static let whiteAtFullKey = "crisp.BuiltinWhiteAtFull"
+    private var whiteAtFull: Double? = {
+        let stored = UserDefaults.standard.double(forKey: BrightnessBoostService.whiteAtFullKey)
+        return stored > 0 ? stored : nil
+    }()
+
+    /// DisplayNitsMaxSDR, read once it answers: a fixed property of the panel.
+    private func builtinFullSDRNits() -> Double? {
+        if let fullSDRNits { return fullSDRNits }
+        fullSDRNits = DisplayLuminanceService.builtinFullSDRNits()
+        return fullSDRNits
+    }
+
+    private var fullSDRNits: Double?
 
     private static let boostLog = Logger(subsystem: "com.crisp.app", category: "boost")
 

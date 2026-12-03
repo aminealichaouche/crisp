@@ -66,7 +66,8 @@ final class BrightnessHUDService: @unchecked Sendable {
         show(level: brightness / display.maxBrightness * 100.0, image: .brightness, on: screen)
         guard #available(macOS 26.0, *), !suppressed else { return }
         let displayID = display.displayID
-        OSDBannerService.shared.setTicks(BrightnessKeySteps.stopFractions(maximum: display.maxBrightness),
+        let marks = BrightnessBoostService.shared.builtinFullSDRMark(for: display).map { [$0] } ?? []
+        OSDBannerService.shared.setTicks(BrightnessKeySteps.stopFractions(maximum: display.maxBrightness, marks: marks),
                                          displayID: displayID)
         let generation = (nitsGeneration[displayID] ?? 0) + 1
         nitsGeneration[displayID] = generation

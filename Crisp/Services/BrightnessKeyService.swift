@@ -308,7 +308,7 @@ final class BrightnessKeyService: @unchecked Sendable {
         // through if we can't confirm a live external. (issue #12)
         let displayID = screenNumber
 
-        // The built-in: Crisp steps it too, the same sixteen stops as macOS, and continues into
+        // The built-in: Crisp steps it too, on its own stops (BrightnessKeySteps), and continues into
         // Extra Brightness past 100%. Consuming every press keeps macOS's own brightness HUD
         // from appearing beside Crisp's banner (it did at the crossing, when the two took
         // turns), and the banner carries the nits.
@@ -470,9 +470,11 @@ final class BrightnessKeyService: @unchecked Sendable {
             // Step from the fade's target while one is running, not from the value
             // it is passing through, or a held key never gets past the first stop.
             let from = BrightnessService.shared.inFlightTarget(for: display.displayID) ?? display.brightness
+            // The built-in's 600 nits is a stop of its own inside Extra Brightness.
+            let marks = BrightnessBoostService.shared.builtinFullSDRMark(for: display).map { [$0] } ?? []
             let newBrightness = max(0.0, min(display.maxBrightness,
                                              BrightnessKeySteps.next(from: from, up: up, fine: fine,
-                                                                     maximum: display.maxBrightness)))
+                                                                     maximum: display.maxBrightness, marks: marks)))
             BrightnessService.shared.setBrightnessSmooth(newBrightness, for: display)
             if let screen = screens.first(where: {
                 ($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID) == display.displayID

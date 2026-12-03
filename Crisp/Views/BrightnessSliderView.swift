@@ -81,8 +81,11 @@ struct BrightnessSliderView: View {
     @State private var builtinNits: Double?
     /// The panel is open: the built-in's readout re-reads while it is.
     @State private var panelShown = false
-    /// The thumb sits in the 100% detent (see detented(_:)), for the haptic on the way in.
+    /// The thumb sits in a detent (see detented(_:)), for the haptic on the way in.
     @State private var inDetent = false
+    /// The built-in's 600 nits inside Extra Brightness (BrightnessBoostService.builtinFullSDRMark):
+    /// a second notch and detent past 100%. Re-read with the readout.
+    @State private var fullSDRMark: Double?
     @ObservedObject private var settings = SettingsService.shared
 
     /// Debug switch: `defaults write com.crisp.app crisp.showBrightnessControlMode -bool true`
@@ -121,6 +124,7 @@ struct BrightnessSliderView: View {
         // Apple panels: re-read the linear level the nits readout scales, now and once the
         // coalesced hardware write has landed. A newer change cancels the pending read.
         .task(id: localBrightness) {
+            if inForm { refreshFullSDRMark() }
             guard display.hasNativeBrightness, !inForm else { return }
             refreshNativeLinear()
             try? await Task.sleep(nanoseconds: 250_000_000)
@@ -142,6 +146,8 @@ struct BrightnessSliderView: View {
         .onReceive(NotificationCenter.default.publisher(for: BrightnessService.routeChanged)) { _ in
             updateDDCStatus()
         }
+        // Extra Brightness switched on or off: the 600-nit mark comes or goes with its range.
+        .onChange(of: display.maxBrightness) { _, _ in refreshFullSDRMark() }
         .onChange(of: display.brightness) { _, newValue in
             // Holds at the click target until the fade catches up (see click-glide above).
             if clickGliding {
@@ -156,18 +162,29 @@ struct BrightnessSliderView: View {
         }
     }
 
-    /// With Extra Brightness, 100% (the panel's full normal brightness, where the boost starts:
-    /// 600 nits on an M5 MacBook Pro) holds the thumb for 2% of the track either side, so a drag
-    /// lands on it easily. A haptic marks the way in on a Force Touch trackpad.
+    /// With Extra Brightness, 100% (the panel's full normal brightness, where the boost starts)
+    /// and the built-in's 600-nit mark each hold the thumb for 2% of the track either side, so a
+    /// drag lands on them easily. A haptic marks the way in on a Force Touch trackpad.
     private func detented(_ value: Double) -> Double {
         let maximum = display.maxBrightness
         guard maximum > 100 else { return value }
-        let held = abs(value - 100) <= maximum * 0.02
+        let stop = notchValues.first { abs(value - $0) <= maximum * 0.02 }
+        let held = stop != nil
         if held != inDetent {
             inDetent = held
             if held { NSHapticFeedbackManager.defaultPerformer.perform(.alignment, performanceTime: .now) }
         }
-        return held ? 100 : value
+        return stop ?? value
+    }
+
+    /// Where the track has a notch and a detent: 100%, and the built-in's 600 nits past it.
+    private var notchValues: [Double] {
+        [100] + (fullSDRMark.map { [$0] } ?? [])
+    }
+
+    private func refreshFullSDRMark() {
+        guard display.isBuiltin else { return }
+        fullSDRMark = BrightnessBoostService.shared.builtinFullSDRMark(for: display)
     }
 
     /// "185 nits · 69%", or the percentage alone when nits are off or the panel has no
@@ -190,7 +207,10 @@ struct BrightnessSliderView: View {
     }
 
     private func refreshNativeLinear() {
-        if display.isBuiltin { builtinNits = DisplayLuminanceService.builtinCurrentNits() }
+        if display.isBuiltin {
+            builtinNits = DisplayLuminanceService.builtinCurrentNits()
+            refreshFullSDRMark()
+        }
         guard BrightnessService.supportsLinearBrightness else { return }
         nativeLinear = BrightnessService.shared.linearBrightness(for: display.displayID)
     }
@@ -251,16 +271,18 @@ struct BrightnessSliderView: View {
         .overlay {
             if display.maxBrightness > 100 {
                 GeometryReader { geo in
-                    // Notch at 100%: track to its right is Extra Brightness.
+                    // Notch at 100%: track to its right is Extra Brightness. A second one at the
+                    // built-in's 600 nits, when that falls past 100%.
                     // ponytail: inset is eyeballed for .small; retune if it
                     // drifts off the thumb center at 100.
                     let inset: CGFloat = 10
                     let usable = geo.size.width - inset * 2
-                    let x = inset + usable * 100.0 / display.maxBrightness
-                    RoundedRectangle(cornerRadius: 0.75)
-                        .fill(Color.secondary.opacity(0.55))
-                        .frame(width: 1.5, height: 8)
-                        .position(x: x, y: geo.size.height / 2)
+                    ForEach(notchValues, id: \.self) { value in
+                        RoundedRectangle(cornerRadius: 0.75)
+                            .fill(Color.secondary.opacity(0.55))
+                            .frame(width: 1.5, height: 8)
+                            .position(x: inset + usable * value / display.maxBrightness, y: geo.size.height / 2)
+                    }
                 }
                 .allowsHitTesting(false)
             }

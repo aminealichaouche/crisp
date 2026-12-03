@@ -13,7 +13,7 @@ final class OSDBannerModel: ObservableObject {
     /// even with the nits readout off.
     @Published var boosted = false
     /// Where the dots sit along the track (0...1): the stops the keys land on.
-    @Published var tickFractions = BrightnessKeySteps.stopFractions(maximum: 100)
+    @Published var tickFractions = BrightnessKeySteps.volumeStopFractions
     @Published var image: OSDImage = .brightness
     @Published var level = 0.0
     /// Whether the pointer is on the capsule. The system HUD grows a knob and
@@ -151,8 +151,8 @@ struct OSDBannerView: View {
     private static let tickInset: CGFloat = 4.5
 
     /// The steps the keys move between: 2 pt dots, 6 pt below the track's centre line, on the
-    /// same positions the fill uses. Sixteen even steps, or with Extra Brightness sixteen up to
-    /// 100% and five wider ones past it. The pointer takes them away, as it does on the HUD, by
+    /// same positions the fill uses. Volume's sixteen even steps; brightness's ten up to 100%,
+    /// and with Extra Brightness five past it plus the built-in's 600-nit mark. The pointer takes them away, as it does on the HUD, by
     /// taking the whole resting track away.
     private var ticks: some View {
         GeometryReader { geo in

@@ -136,7 +136,7 @@ final class OSDBannerService {
         // Brightness callers set these right after (BrightnessHUDService); volume keeps the defaults.
         panel.model.detail = ""
         panel.model.boosted = false
-        panel.model.tickFractions = BrightnessKeySteps.stopFractions(maximum: 100)
+        panel.model.tickFractions = BrightnessKeySteps.volumeStopFractions
         panel.model.image = image
         panel.model.level = max(0, min(1, level / 100))
         // Re-wired on every show: the display is the panel's own, but what it
