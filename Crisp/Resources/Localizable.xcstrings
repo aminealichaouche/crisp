@@ -250,6 +250,22 @@
     "%lld" : {
       "shouldTranslate" : false
     },
+    "%lld nits" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 尼特"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld 尼特"
+          }
+        }
+      }
+    },
     "%lld%%" : {
       "shouldTranslate" : false
     },
@@ -349,6 +365,22 @@
         }
       }
     },
+    "App Signing gives Crisp a signature of its own, made on this Mac, so macOS remembers the brightness keys' permission from one build to the next." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App 签名会在这台 Mac 上为 Crisp 生成专属签名，让 macOS 在每次构建之间都记住亮度键的权限。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "App 簽署會在這台 Mac 上為 Crisp 產生專屬簽名，讓 macOS 在每次建置之間都記住亮度鍵的權限。"
+          }
+        }
+      }
+    },
     "Arrange…" : {
       "localizations" : {
         "zh-Hans" : {
@@ -397,6 +429,22 @@
         }
       }
     },
+    "Back" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回"
+          }
+        }
+      }
+    },
     "Check for Updates…" : {
       "localizations" : {
         "zh-Hans" : {
@@ -441,6 +489,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "按一下杯子來開啟或關閉防止睡眠，按右鍵可設定時間限制"
+          }
+        }
+      }
+    },
+    "Click to close this section" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "点按以关闭此部分"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "點按以關閉此區段"
           }
         }
       }
@@ -505,6 +569,54 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "正在拷貝…"
+          }
+        }
+      }
+    },
+    "Couldn't remove it: %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法移除：%@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法移除：%@"
+          }
+        }
+      }
+    },
+    "Couldn't set up signing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法设置签名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法設定簽署"
+          }
+        }
+      }
+    },
+    "Couldn't sign Crisp" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法为 Crisp 签名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法簽署 Crisp"
           }
         }
       }
@@ -621,6 +733,38 @@
         }
       }
     },
+    "Expand" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "展開"
+          }
+        }
+      }
+    },
+    "Expand All" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部展开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部展開"
+          }
+        }
+      }
+    },
     "Follow the audio output" : {
       "localizations" : {
         "zh-Hans" : {
@@ -697,6 +841,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "輸入來源 %@"
+          }
+        }
+      }
+    },
+    "Install Crisp with make install to set it up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请用 make install 安装 Crisp 后再设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請用 make install 安裝 Crisp 後再設定"
           }
         }
       }
@@ -1037,6 +1197,22 @@
         }
       }
     },
+    "This copy of Crisp was replaced or removed while it was open: quit Crisp and open it again from Applications" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "这份 Crisp 在运行时被替换或移除：请退出 Crisp，然后从“应用程序”中重新打开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "這份 Crisp 在執行時被取代或移除：請結束 Crisp，然後從「應用程式」中重新打開"
+          }
+        }
+      }
+    },
     "This is the only display, so it stays connected while it shows the other input." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1065,6 +1241,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "關閉"
+          }
+        }
+      }
+    },
+    "Turning it off turns HDR off too, so the screen goes black for a moment" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭它也会关闭 HDR，因此屏幕会短暂黑屏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉它也會關閉 HDR，因此螢幕會短暫變黑"
           }
         }
       }
@@ -1236,6 +1428,86 @@
         }
       }
     },
+    "All set: the brightness keys reach every display, and F2 continues into Extra Brightness." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部就绪：亮度键可控制所有显示器，F2 还能继续调入额外亮度。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部就緒：亮度鍵可控制所有顯示器，F2 還能繼續調入額外亮度。"
+          }
+        }
+      }
+    },
+    "Allow…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允许…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "允許…"
+          }
+        }
+      }
+    },
+    "Allowed" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已允许"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已允許"
+          }
+        }
+      }
+    },
+    "Allowed: the keys reach every display, and F2 continues into Extra Brightness" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已允许：亮度键可控制所有显示器，F2 还能继续调入额外亮度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已允許：亮度鍵可控制所有顯示器，F2 還能繼續調入額外亮度"
+          }
+        }
+      }
+    },
+    "another display" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另一台显示器"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "另一台顯示器"
+          }
+        }
+      }
+    },
     "Applies a preset saved in Crisp, the same as clicking it in the menu." : {
       "localizations" : {
         "zh-Hans" : {
@@ -1399,6 +1671,22 @@
         }
       }
     },
+    "Automatically Adjust Brightness Is Off" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“自动调节亮度”已关闭"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「自動調整亮度」已關閉"
+          }
+        }
+      }
+    },
     "Beta" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -1428,6 +1716,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "藍色"
+          }
+        }
+      }
+    },
+    "Boosts the built-in through its color table, which stays on in Mission Control and App Exposé. Off uses the screen overlay, slightly more accurate in color" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通过内建显示器的颜色表提升亮度，在调度中心和应用程序 Exposé 中也保持生效。关闭时改用屏幕叠加层，颜色略为准确"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "透過內建顯示器的色彩表提升亮度，在「指揮中心」和 App Exposé 中也保持生效。關閉時改用螢幕疊加層，色彩略為準確"
           }
         }
       }
@@ -1755,6 +2059,38 @@
         }
       }
     },
+    "Close the welcome (Settings shows it again)" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "关闭欢迎页面（可在设置中再次显示）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "關閉歡迎頁面（可在設定中再次顯示）"
+          }
+        }
+      }
+    },
+    "Collapse" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "折叠"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "摺疊"
+          }
+        }
+      }
+    },
     "Color" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2011,6 +2347,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "建立虛擬顯示器"
+          }
+        }
+      }
+    },
+    "Crisp Code Signing" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crisp Code Signing"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Crisp Code Signing"
           }
         }
       }
@@ -2410,6 +2762,22 @@
         }
       }
     },
+    "Display Settings…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示器设置…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示器設定…"
+          }
+        }
+      }
+    },
     "Display: %@" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2459,6 +2827,22 @@
         }
       }
     },
+    "Ends mirroring first, so each screen gets its own desktop" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会先结束镜像，让每个屏幕都有自己的桌面"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "會先結束鏡像輸出，讓每個螢幕都有自己的桌面"
+          }
+        }
+      }
+    },
     "External displays follow the built-in but keep the difference you set" : {
       "localizations" : {
         "zh-Hans" : {
@@ -2504,6 +2888,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "額外亮度"
+          }
+        }
+      }
+    },
+    "Extra Brightness in Mission Control" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在调度中心中使用额外亮度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「指揮中心」中使用額外亮度"
           }
         }
       }
@@ -2600,6 +3000,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "更新虛擬顯示器失敗，請重試。"
+          }
+        }
+      }
+    },
+    "Fold All" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部折叠"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "全部摺疊"
           }
         }
       }
@@ -3118,6 +3534,22 @@
         }
       }
     },
+    "Keep Display Offsets" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持亮度偏移"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保持亮度偏移"
+          }
+        }
+      }
+    },
     "Keyboard Shortcuts" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3247,6 +3679,22 @@
         }
       }
     },
+    "Lock Image Adjustment" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "锁定图像调整"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "鎖定影像調整"
+          }
+        }
+      }
+    },
     "Lowest" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3259,6 +3707,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "最低"
+          }
+        }
+      }
+    },
+    "macOS did not add Crisp as a login item." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 未将 Crisp 添加为登录项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS 未將 Crisp 加入為登入項目。"
           }
         }
       }
@@ -3293,6 +3757,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "鏡像輸出"
+          }
+        }
+      }
+    },
+    "Mirroring could not be changed, please try again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法更改镜像，请重试"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "無法更改鏡像輸出，請再試一次"
           }
         }
       }
@@ -3363,6 +3843,22 @@
         }
       }
     },
+    "Needs Accessibility access. Set up App Signing first, so the permission lasts" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要辅助功能权限。请先设置 App 签名，以便权限持续有效"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要輔助使用權限。請先設定 App 簽署，讓權限持續有效"
+          }
+        }
+      }
+    },
     "New Preset" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3375,6 +3871,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "新增預設組"
+          }
+        }
+      }
+    },
+    "Next" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一步"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "下一步"
           }
         }
       }
@@ -3493,6 +4005,54 @@
         }
       }
     },
+    "Not needed while Sync External Brightness moves them together" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“同步外接显示器亮度”已让它们一起调节，无需此项"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "「同步外接顯示器亮度」已讓它們一起調整，無需此項"
+          }
+        }
+      }
+    },
+    "Not set up: macOS forgets the brightness keys' permission after each build" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未设置：每次构建后 macOS 都会忘记亮度键的权限"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "未設定：每次建置後 macOS 都會忘記亮度鍵的權限"
+          }
+        }
+      }
+    },
+    "Not while this screen mirrors %@: it shows that screen's picture" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此屏幕镜像 %@ 时不可用：它显示的是那个屏幕的画面"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此螢幕鏡像輸出 %@ 時無法使用：它顯示的是那個螢幕的畫面"
+          }
+        }
+      }
+    },
     "Notch" : {
       "extractionState" : "stale",
       "localizations" : {
@@ -3559,6 +4119,38 @@
         }
       }
     },
+    "One more slider that moves every display together" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再加一个滑块，同时调节所有显示器"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再加一個滑桿，同時調整所有顯示器"
+          }
+        }
+      }
+    },
+    "Open Displays…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打开“显示器”…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "打開「顯示器」…"
+          }
+        }
+      }
+    },
     "Open in System Settings" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3620,6 +4212,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "暫停調整"
+          }
+        }
+      }
+    },
+    "Paused while this screen mirrors %@. Turn mirroring off to use it" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此屏幕镜像 %@ 时已暂停。关闭镜像即可使用"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "此螢幕鏡像輸出 %@ 時已暫停。關閉鏡像輸出即可使用"
           }
         }
       }
@@ -4015,6 +4623,22 @@
         }
       }
     },
+    "Same as %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与 %@ 相同"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "與 %@ 相同"
+          }
+        }
+      }
+    },
     "Standard" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4047,6 +4671,22 @@
         }
       }
     },
+    "Remove" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "移除"
+          }
+        }
+      }
+    },
     "Remove Shortcut" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4059,6 +4699,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "移除快速鍵"
+          }
+        }
+      }
+    },
+    "Removing…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在移除…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在移除…"
           }
         }
       }
@@ -4400,6 +5056,54 @@
         }
       }
     },
+    "Set Up" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定"
+          }
+        }
+      }
+    },
+    "Set up on this Mac, but this copy of Crisp is not signed with it yet" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在这台 Mac 上设置，但这份 Crisp 尚未用它签名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在這台 Mac 上設定，但這份 Crisp 尚未用它簽署"
+          }
+        }
+      }
+    },
+    "Set up: macOS keeps the brightness keys' permission from one build to the next" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已设置：macOS 会在每次构建之间保留亮度键的权限"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已設定：macOS 會在每次建置之間保留亮度鍵的權限"
+          }
+        }
+      }
+    },
     "Sets a display's brightness in percent. Above 100 needs Extra Brightness on." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4464,8 +5168,40 @@
         }
       }
     },
+    "Setting up… macOS may ask for your login password once: choose Always Allow" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在设置… macOS 可能会要求输入一次登录密码：请选择“始终允许”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在設定… macOS 可能會要求輸入一次登入密碼：請選擇「永遠允許」"
+          }
+        }
+      }
+    },
     "Settings" : {
       "extractionState" : "stale",
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "設定"
+          }
+        }
+      }
+    },
+    "Setup" : {
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -4514,6 +5250,22 @@
         }
       }
     },
+    "Show Brightness in Nits" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以尼特显示亮度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "以尼特顯示亮度"
+          }
+        }
+      }
+    },
     "Show Combined Brightness" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4546,6 +5298,22 @@
         }
       }
     },
+    "Show Resolution Slider" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示分辨率滑块"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示解析度滑桿"
+          }
+        }
+      }
+    },
     "Show Volume Sliders" : {
       "localizations" : {
         "zh-Hans" : {
@@ -4558,6 +5326,118 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "顯示音量滑桿"
+          }
+        }
+      }
+    },
+    "Show Welcome Again" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再次显示欢迎页面"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "再次顯示歡迎頁面"
+          }
+        }
+      }
+    },
+    "Shown on %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示在 %@ 上"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示在 %@ 上"
+          }
+        }
+      }
+    },
+    "Sign This Copy" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "为此副本签名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "簽署此副本"
+          }
+        }
+      }
+    },
+    "Signed on the Mac that built this copy, so macOS keeps the brightness keys' permission across its updates. Nothing to set up here" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在构建此副本的 Mac 上签名，因此更新后 macOS 仍会保留亮度键的权限。此处无需设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已在建置此副本的 Mac 上簽署，因此更新後 macOS 仍會保留亮度鍵的權限。此處無需設定"
+          }
+        }
+      }
+    },
+    "Signed. Restarting Crisp…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已签名。正在重新启动 Crisp…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已簽署。正在重新啟動 Crisp…"
+          }
+        }
+      }
+    },
+    "Signing Crisp…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在为 Crisp 签名…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "正在簽署 Crisp…"
+          }
+        }
+      }
+    },
+    "Skip" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "跳过"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "略過"
           }
         }
       }
@@ -4626,6 +5506,22 @@
         }
       }
     },
+    "Stop mirroring on %@" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止在 %@ 上镜像"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止在 %@ 上鏡像輸出"
+          }
+        }
+      }
+    },
     "Presses the volume keys for the selected sound output. Needs Accessibility, like the brightness keys." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4687,6 +5583,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "將指標所在顯示器在 HiDPI 與低解析度之間切換。"
+          }
+        }
+      }
+    },
+    "Sync External Brightness" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步外接显示器亮度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "同步外接顯示器亮度"
           }
         }
       }
@@ -4772,6 +5684,22 @@
         }
       }
     },
+    "The first-start pages, with App Signing and the brightness keys" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首次启动页面，包括 App 签名和亮度键设置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "首次啟動頁面，包含 App 簽署和亮度鍵設定"
+          }
+        }
+      }
+    },
     "This virtual display is currently active. Deleting it will disable it immediately." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4839,6 +5767,38 @@
         }
       }
     },
+    "Turn Crisp on in System Settings › Accessibility. Crisp notices by itself." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“系统设置 › 辅助功能”中打开 Crisp。Crisp 会自动检测到。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「系統設定 › 輔助使用」中開啟 Crisp。Crisp 會自動偵測到。"
+          }
+        }
+      }
+    },
+    "Turn Crisp on in System Settings › General › Login Items." : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在“系统设置 › 通用 › 登录项”中打开 Crisp。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在「系統設定 › 一般 › 登入項目」中開啟 Crisp。"
+          }
+        }
+      }
+    },
     "Turns Extra Brightness on or off for a display that supports it." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4851,6 +5811,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "為支援的顯示器開啟或關閉額外亮度。"
+          }
+        }
+      }
+    },
+    "Turns HDR on first, so the screen goes black for a moment" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "会先开启 HDR，因此屏幕会短暂黑屏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "會先開啟 HDR，因此螢幕會短暫變黑"
           }
         }
       }
@@ -4919,6 +5895,54 @@
         }
       }
     },
+    "Unlock Image Adjustment" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁图像调整"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解鎖影像調整"
+          }
+        }
+      }
+    },
+    "Unlock this menu first: click the lock below to make changes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请先解锁此菜单：点按下方的锁即可进行更改"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "請先解鎖此選單：點按下方的鎖頭即可進行更改"
+          }
+        }
+      }
+    },
+    "Unlock to change Image Adjustment. It locks again when the menu closes" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解锁后可更改图像调整。菜单关闭时会再次锁定"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "解鎖後可更改影像調整。選單關閉時會再次鎖定"
+          }
+        }
+      }
+    },
     "Unable to switch color mode. Please try again." : {
       "localizations" : {
         "zh-Hans" : {
@@ -4947,6 +5971,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "直到 %@"
+          }
+        }
+      }
+    },
+    "Until it is on, Extra Brightness uses the screen overlay, which goes away in App Exposé: without it, macOS adds no light past white through the color table" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在它开启之前，额外亮度会使用屏幕叠加层，而叠加层在应用程序 Exposé 中会消失：未开启时，macOS 不会通过颜色表将亮度提升到白色以上"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "在它開啟之前，額外亮度會使用螢幕疊加層，而疊加層在 App Exposé 中會消失：未開啟時，macOS 不會透過色彩表將亮度提升到白色以上"
           }
         }
       }
@@ -5059,6 +6099,22 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "用亮度鍵控制外接顯示器"
+          }
+        }
+      }
+    },
+    "Use brightness keys on external displays and for Extra Brightness" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用亮度键控制外接显示器和额外亮度"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "用亮度鍵控制外接顯示器和額外亮度"
           }
         }
       }
@@ -5193,6 +6249,38 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "調高音量"
+          }
+        }
+      }
+    },
+    "Welcome" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "欢迎"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歡迎"
+          }
+        }
+      }
+    },
+    "Welcome & Setup…" : {
+      "localizations" : {
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "欢迎与设置…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "歡迎與設定…"
           }
         }
       }
