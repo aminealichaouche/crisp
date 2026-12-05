@@ -151,7 +151,6 @@ final class SettingsService: ObservableObject, @unchecked Sendable {
         didSet { defaults.set(showConnectionSwitches, forKey: Keys.showConnectionSwitches) }
     }
 
-
     /// Pointer moves past display edges with no display behind them. Also starts and stops
     /// EdgeCrossingService, at launch through loadAll.
     @Published var crossDisplayGaps: Bool = false {

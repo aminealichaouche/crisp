@@ -73,6 +73,7 @@ struct AdvancedGeneralTab: View {
             }
             Section("Brightness") {
                 CenteredToggle(title: "Extra Brightness in Mission Control",
+                               // swiftlint:disable:next line_length - localized literal, splitting would change its catalog key
                                detail: Text("Boosts the built-in through its color table, which stays on in Mission Control and App Exposé. Off uses the screen overlay, slightly more accurate in color"),
                                isOn: Binding(
                                    get: { colorTableMethod },
@@ -83,6 +84,7 @@ struct AdvancedGeneralTab: View {
                                    }))
                 if colorTableMethod && builtinAutoBrightnessOff {
                     CenteredRow(title: "Automatically Adjust Brightness Is Off",
+                                // swiftlint:disable:next line_length - localized literal, splitting would change its catalog key
                                 detail: Text("Until it is on, Extra Brightness uses the screen overlay, which goes away in App Exposé: without it, macOS adds no light past white through the color table")) {
                         Button("Open Displays…") { SystemSettingsLink.openDisplays() }
                     }
@@ -233,6 +235,7 @@ extension AdvancedGeneralTab {
             return Text("This copy of Crisp was replaced or removed while it was open: quit Crisp and open it again from Applications")
         }
         if signing.signedElsewhere {
+            // swiftlint:disable:next line_length - localized literal, splitting would change its catalog key
             return Text("Signed on the Mac that built this copy, so macOS keeps the brightness keys' permission across its updates. Nothing to set up here")
         }
         if signing.appSigned {

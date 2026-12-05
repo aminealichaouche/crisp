@@ -157,7 +157,7 @@ final class CodeSigningService: ObservableObject {
                 }
                 let data = pipe.fileHandleForReading.readDataToEndOfFile()
                 process.waitUntilExit()
-                let text = String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+                let text = (String(bytes: data, encoding: .utf8) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 continuation.resume(returning: (process.terminationStatus, text))
             }
         }

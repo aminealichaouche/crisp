@@ -439,6 +439,7 @@ final class BrightnessBoostService {
         let native = BrightnessService.shared.liveNativeBrightness(for: id)
         let linear = BrightnessService.shared.linearBrightness(for: id)
         let line = String(
+            // swiftlint:disable:next line_length - one log line, kept whole so it greps
             format: "snapshot: slider %.1f of %.0f, panel %@%%, linear %@, SDR %@ nits, headroom %.2f (potential %.2f), auto-brightness %@, method %@, table read back %@, overlay %@",
             display.brightness, display.maxBrightness,
             native.map { String(format: "%.1f", $0) } ?? "?",

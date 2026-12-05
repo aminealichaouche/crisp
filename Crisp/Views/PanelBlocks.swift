@@ -180,4 +180,3 @@ struct EdgeCrossingRow: View {
         }
     }
 }
-

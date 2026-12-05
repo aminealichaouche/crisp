@@ -12,47 +12,31 @@ private func CGDisplayIOServicePort(_ display: CGDirectDisplayID) -> io_service_
 // DisplayServices private framework: built-in panel brightness on Apple
 // Silicon, where IODisplayConnect no longer exists. Loaded via dlsym, same
 // pattern as AutoBrightnessService.
-private let _DSSetBrightness: (@convention(c) (CGDirectDisplayID, Float) -> Int32)? = {
+private func displayServicesSymbol<T>(_ name: String, as type: T.Type) -> T? {
     guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-          let sym = dlsym(h, "DisplayServicesSetBrightness") else { return nil }
-    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, Float) -> Int32).self)
-}()
-/// Moves a native panel's brightness BY a step (not to a value) and fades there itself, as
-/// macOS's own brightness keys do: one write, so one adjustment for auto-brightness to learn.
-/// Measured (macOS 27.2): from 0.25, a step of 0.3125 read back 0.5625 at once, then 0.25 more
-/// gave 0.8125; DisplayServicesGetBrightness answers the new target straight away, mid-fade.
-private let _DSSetBrightnessSmooth: (@convention(c) (CGDirectDisplayID, Float) -> Int32)? = {
-    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-          let sym = dlsym(h, "DisplayServicesSetBrightnessSmooth") else { return nil }
-    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, Float) -> Int32).self)
-}()
-private let _DSGetBrightness: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32)? = {
-    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-          let sym = dlsym(h, "DisplayServicesGetBrightness") else { return nil }
-    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32).self)
-}()
-private let _DSSetLinearBrightness: (@convention(c) (CGDirectDisplayID, Float) -> Int32)? = {
-    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-          let sym = dlsym(h, "DisplayServicesSetLinearBrightness") else { return nil }
-    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, Float) -> Int32).self)
-}()
-private let _DSGetLinearBrightness: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32)? = {
-    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-          let sym = dlsym(h, "DisplayServicesGetLinearBrightness") else { return nil }
-    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32).self)
-}()
+          let sym = dlsym(h, name) else { return nil }
+    return unsafeBitCast(sym, to: type)
+}
+private let _DSSetBrightness = displayServicesSymbol(
+    "DisplayServicesSetBrightness", as: (@convention(c) (CGDirectDisplayID, Float) -> Int32).self)
+/// Moves a native panel's brightness BY a step (not to a value) and fades there itself, as macOS's
+/// own keys do. Measured (macOS 27.2): from 0.25, a step of 0.3125 read back 0.5625 at once, then
+/// 0.25 more gave 0.8125; DisplayServicesGetBrightness answers the new target straight away.
+private let _DSSetBrightnessSmooth = displayServicesSymbol(
+    "DisplayServicesSetBrightnessSmooth", as: (@convention(c) (CGDirectDisplayID, Float) -> Int32).self)
+private let _DSGetBrightness = displayServicesSymbol(
+    "DisplayServicesGetBrightness", as: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32).self)
+private let _DSSetLinearBrightness = displayServicesSymbol(
+    "DisplayServicesSetLinearBrightness", as: (@convention(c) (CGDirectDisplayID, Float) -> Int32).self)
+private let _DSGetLinearBrightness = displayServicesSymbol(
+    "DisplayServicesGetLinearBrightness", as: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32).self)
 /// Automatically adjust brightness, answered through a pointer: declared as returning Bool,
 /// the call crashed (macOS 27.2.1).
-private let _DSAmbientLightCompensationEnabled: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Bool>) -> Int32)? = {
-    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-          let sym = dlsym(h, "DisplayServicesAmbientLightCompensationEnabled") else { return nil }
-    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Bool>) -> Int32).self)
-}()
-private let _DSCanChangeBrightness: (@convention(c) (CGDirectDisplayID) -> Bool)? = {
-    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-          let sym = dlsym(h, "DisplayServicesCanChangeBrightness") else { return nil }
-    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID) -> Bool).self)
-}()
+private let _DSAmbientLightCompensationEnabled = displayServicesSymbol(
+    "DisplayServicesAmbientLightCompensationEnabled",
+    as: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Bool>) -> Int32).self)
+private let _DSCanChangeBrightness = displayServicesSymbol(
+    "DisplayServicesCanChangeBrightness", as: (@convention(c) (CGDirectDisplayID) -> Bool).self)
 
 // DisplayServices brightness-change notifications: push updates so the UI
 // tracks the built-in panel and Apple displays live instead of only
@@ -64,16 +48,12 @@ private typealias DSBrightnessChangeHandler = @convention(c) (
     UnsafeMutableRawPointer?, UnsafeRawPointer?, UnsafeRawPointer?
 ) -> Void
 
-private let _DSRegisterBrightnessChange: (@convention(c) (CGDirectDisplayID, UInt32, DSBrightnessChangeHandler) -> Int32)? = {
-    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-          let sym = dlsym(h, "DisplayServicesRegisterForBrightnessChangeNotifications") else { return nil }
-    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, UInt32, DSBrightnessChangeHandler) -> Int32).self)
-}()
-private let _DSUnregisterBrightnessChange: (@convention(c) (CGDirectDisplayID, UInt32) -> Int32)? = {
-    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
-          let sym = dlsym(h, "DisplayServicesUnregisterForBrightnessChangeNotifications") else { return nil }
-    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, UInt32) -> Int32).self)
-}()
+private let _DSRegisterBrightnessChange = displayServicesSymbol(
+    "DisplayServicesRegisterForBrightnessChangeNotifications",
+    as: (@convention(c) (CGDirectDisplayID, UInt32, DSBrightnessChangeHandler) -> Int32).self)
+private let _DSUnregisterBrightnessChange = displayServicesSymbol(
+    "DisplayServicesUnregisterForBrightnessChangeNotifications",
+    as: (@convention(c) (CGDirectDisplayID, UInt32) -> Int32).self)
 
 private let boostEventLog = Logger(subsystem: "com.crisp.app", category: "boost")
 
@@ -550,10 +530,9 @@ final class BrightnessService: @unchecked Sendable {
         BrightnessBoostService.shared.syncOverlay(for: display)
     }
 
-    /// Counterpart used by clicks, step buttons, and calibration changes: one write of the
-    /// linear target, as in setBrightnessSmooth (macOS's auto-brightness learns every write),
-    /// then the slider glides to the native value it reads back. DisplayServices has no faded
-    /// linear call, so the panel itself steps.
+    /// Counterpart used by clicks, step buttons, and calibration changes: one write, as in
+    /// setBrightnessSmooth (auto-brightness learns every write), then the slider glides to the
+    /// read-back. DisplayServices has no faded linear call, so the panel itself steps.
     @MainActor
     func setBuiltinLinearBrightnessSmooth(
         _ linearBrightness: Double,
@@ -567,8 +546,7 @@ final class BrightnessService: @unchecked Sendable {
         PresetService.shared.noteManualChange()
         noteManualBrightnessChange(displayID: displayID, isBuiltin: true, value: display.brightness)
 
-        // The private DisplayServices calls are IPC: keep them off the main
-        // thread like the single-shot path above, glide the read-back on main.
+        // DisplayServices calls are IPC: off the main thread, as above.
         queue.async { [weak self, weak display] in
             guard set(displayID, Float(target)) == 0, let get = _DSGetBrightness else { return }
             var user: Float = 0
@@ -873,11 +851,9 @@ final class BrightnessService: @unchecked Sendable {
         let smoothSteps = max(8, Int(duration / 0.008))
 
         if display.hasNativeBrightness {
-            // One hardware write for the whole glide, which macOS fades itself; the animator only
-            // moves the slider and the boost overlay. macOS's auto-brightness takes every write
-            // as a manual adjustment and saves its learned curve on each: a write per step was
-            // some 25 per key press, the glide's in-between values included, and the curve it
-            // learned went black in a lit room (227 lux to 1 nit). See setNativeBrightnessFaded.
+            // One faded hardware write per glide; the animator only moves the slider and overlay.
+            // Auto-brightness learns from every write: a write per step (some 25 a key press)
+            // taught it to put a lit room at 1 nit. See setNativeBrightnessFaded.
             let hardwareTarget = Float(min(clamped, 100.0) / 100.0)
             queue.async { [weak self] in self?.setNativeBrightnessFaded(hardwareTarget, for: displayID) }
             anim.animate(from: fromBrightness, to: clamped, steps: smoothSteps, duration: duration) { [weak display] value, _ in
@@ -1398,10 +1374,9 @@ extension BrightnessService {
         return Double(value) * 100.0
     }
 
-    /// Takes a native panel to `value` (0...1) with one faded write: DisplayServicesSetBrightnessSmooth
-    /// by the step from where it is, as macOS's own keys move it. Nothing when it is already there
-    /// (a step inside Extra Brightness, where the panel stays at 100%), so auto-brightness has
-    /// nothing to learn from it. Without the smooth call, one plain write of the value.
+    /// Takes a native panel to `value` (0...1) with one faded write by the step from where it is,
+    /// as macOS's own keys move it; none when it is already there (Extra Brightness keeps it at
+    /// 100%), so auto-brightness has nothing to learn. Without the smooth call, one plain write.
     fileprivate func setNativeBrightnessFaded(_ value: Float, for displayID: CGDirectDisplayID) {
         var current: Float = 0
         guard let smooth = _DSSetBrightnessSmooth, _DSGetBrightness?(displayID, &current) == 0 else {

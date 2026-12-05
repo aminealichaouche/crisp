@@ -232,6 +232,7 @@ struct WelcomeTour: View {
                 } else if let note = signing.note {
                     Text(note).foregroundStyle(.orange)
                 } else if !signing.appSigned {
+                    // swiftlint:disable:next line_length - localized literal, splitting would change its catalog key
                     Text("App Signing gives Crisp a signature of its own, made on this Mac, so macOS remembers the brightness keys' permission from one build to the next.")
                         .foregroundStyle(.secondary)
                 } else if !keysAllowed {
