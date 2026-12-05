@@ -17,6 +17,15 @@ private let _DSSetBrightness: (@convention(c) (CGDirectDisplayID, Float) -> Int3
           let sym = dlsym(h, "DisplayServicesSetBrightness") else { return nil }
     return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, Float) -> Int32).self)
 }()
+/// Moves a native panel's brightness BY a step (not to a value) and fades there itself, as
+/// macOS's own brightness keys do: one write, so one adjustment for auto-brightness to learn.
+/// Measured (macOS 27.2): from 0.25, a step of 0.3125 read back 0.5625 at once, then 0.25 more
+/// gave 0.8125; DisplayServicesGetBrightness answers the new target straight away, mid-fade.
+private let _DSSetBrightnessSmooth: (@convention(c) (CGDirectDisplayID, Float) -> Int32)? = {
+    guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
+          let sym = dlsym(h, "DisplayServicesSetBrightnessSmooth") else { return nil }
+    return unsafeBitCast(sym, to: (@convention(c) (CGDirectDisplayID, Float) -> Int32).self)
+}()
 private let _DSGetBrightness: (@convention(c) (CGDirectDisplayID, UnsafeMutablePointer<Float>) -> Int32)? = {
     guard let h = dlopen("/System/Library/PrivateFrameworks/DisplayServices.framework/DisplayServices", RTLD_LAZY),
           let sym = dlsym(h, "DisplayServicesGetBrightness") else { return nil }
@@ -541,9 +550,10 @@ final class BrightnessService: @unchecked Sendable {
         BrightnessBoostService.shared.syncOverlay(for: display)
     }
 
-    /// Smooth counterpart used by clicks, step buttons, and calibration changes.
-    /// The animation itself is linear in nits; macOS converts every tick back to
-    /// its nonlinear native slider curve.
+    /// Counterpart used by clicks, step buttons, and calibration changes: one write of the
+    /// linear target, as in setBrightnessSmooth (macOS's auto-brightness learns every write),
+    /// then the slider glides to the native value it reads back. DisplayServices has no faded
+    /// linear call, so the panel itself steps.
     @MainActor
     func setBuiltinLinearBrightnessSmooth(
         _ linearBrightness: Double,
@@ -553,25 +563,27 @@ final class BrightnessService: @unchecked Sendable {
         guard display.isBuiltin, let set = _DSSetLinearBrightness else { return }
         let displayID = display.displayID
         let target = min(1.0, max(0.0, linearBrightness))
-        let from = self.linearBrightness(for: displayID) ?? target
         manualAdjustLock.withLock { lastManualAdjustDate = Date() }
         PresetService.shared.noteManualChange()
         noteManualBrightnessChange(displayID: displayID, isBuiltin: true, value: display.brightness)
 
-        animator(for: displayID).animate(
-            from: from,
-            to: target,
-            steps: max(8, Int(duration / 0.016)),
-            duration: duration
-        ) { [weak self, weak display] value, _ in
-            // The private DisplayServices calls are IPC: keep them off the main
-            // thread like the single-shot path above, publish the read-back on main.
-            self?.queue.async {
-                guard set(displayID, Float(value)) == 0, let get = _DSGetBrightness else { return }
-                var user: Float = 0
-                guard get(displayID, &user) == 0 else { return }
-                let brightness = Double(user) * 100.0
-                DispatchQueue.main.async { display?.brightness = brightness }
+        // The private DisplayServices calls are IPC: keep them off the main
+        // thread like the single-shot path above, glide the read-back on main.
+        queue.async { [weak self, weak display] in
+            guard set(displayID, Float(target)) == 0, let get = _DSGetBrightness else { return }
+            var user: Float = 0
+            guard get(displayID, &user) == 0 else { return }
+            let brightness = Double(user) * 100.0
+            Task { @MainActor in
+                guard let self, let display else { return }
+                self.animator(for: displayID).animate(
+                    from: display.brightness, to: brightness,
+                    steps: max(8, Int(duration / 0.008)), duration: duration
+                ) { [weak display] value, _ in
+                    guard let display else { return }
+                    display.brightness = value
+                    BrightnessBoostService.shared.syncOverlay(for: display)
+                }
             }
         }
     }
@@ -861,11 +873,16 @@ final class BrightnessService: @unchecked Sendable {
         let smoothSteps = max(8, Int(duration / 0.008))
 
         if display.hasNativeBrightness {
-            anim.animate(from: fromBrightness, to: clamped, steps: smoothSteps, duration: duration) { [weak self, weak display] value, _ in
-                guard let self, let display else { return }
+            // One hardware write for the whole glide, which macOS fades itself; the animator only
+            // moves the slider and the boost overlay. macOS's auto-brightness takes every write
+            // as a manual adjustment and saves its learned curve on each: a write per step was
+            // some 25 per key press, the glide's in-between values included, and the curve it
+            // learned went black in a lit room (227 lux to 1 nit). See setNativeBrightnessFaded.
+            let hardwareTarget = Float(min(clamped, 100.0) / 100.0)
+            queue.async { [weak self] in self?.setNativeBrightnessFaded(hardwareTarget, for: displayID) }
+            anim.animate(from: fromBrightness, to: clamped, steps: smoothSteps, duration: duration) { [weak display] value, _ in
+                guard let display else { return }
                 display.brightness = value
-                let floatVal = Float(min(value, 100.0) / 100.0)
-                self.queue.async { self.setNativeBrightness(floatVal, for: displayID) }
                 BrightnessBoostService.shared.syncOverlay(for: display)
             }
         } else {
@@ -1379,6 +1396,21 @@ extension BrightnessService {
         var value: Float = 0
         guard _DSGetBrightness?(displayID, &value) == 0 else { return nil }
         return Double(value) * 100.0
+    }
+
+    /// Takes a native panel to `value` (0...1) with one faded write: DisplayServicesSetBrightnessSmooth
+    /// by the step from where it is, as macOS's own keys move it. Nothing when it is already there
+    /// (a step inside Extra Brightness, where the panel stays at 100%), so auto-brightness has
+    /// nothing to learn from it. Without the smooth call, one plain write of the value.
+    fileprivate func setNativeBrightnessFaded(_ value: Float, for displayID: CGDirectDisplayID) {
+        var current: Float = 0
+        guard let smooth = _DSSetBrightnessSmooth, _DSGetBrightness?(displayID, &current) == 0 else {
+            setNativeBrightness(value, for: displayID)
+            return
+        }
+        let step = value - current
+        guard abs(step) > 0.0005 else { return }
+        if smooth(displayID, step) != 0 { setNativeBrightness(value, for: displayID) }
     }
 
     // ponytail: one DisplayServices write per call, as the built-in always had; if a
