@@ -48,7 +48,12 @@ struct WelcomeTour: View {
     let bringToFront: () -> Void
     @State private var page: Int
     @ObservedObject private var signing = CodeSigningService.shared
-    @State private var keysAllowed = AXIsProcessTrusted()
+    @State private var keyAccess = BrightnessKeyService.shared.access
+    private var keysAllowed: Bool { keyAccess == .full }
+    private var splitPermissions: Bool {
+        if #available(macOS 27.3, *) { return true }
+        return false
+    }
     @State private var forward = true
     @State private var selected = 0
     @FocusState private var focused: Bool
@@ -128,12 +133,11 @@ struct WelcomeTour: View {
         .task(id: last) {
             guard last else { return }
             while !Task.isCancelled {
-                let allowed = AXIsProcessTrusted()
-                if allowed && !keysAllowed {
-                    BrightnessKeyService.shared.start()
-                    bringToFront()
-                }
-                keysAllowed = allowed
+                // start() is idempotent; on macOS 27.3 only a live tap can tell full access apart.
+                if !keysAllowed && AXIsProcessTrusted() { BrightnessKeyService.shared.start() }
+                let access = BrightnessKeyService.shared.access
+                if access != keyAccess && (access == .full || access == .pending) { bringToFront() }
+                keyAccess = access
                 try? await Task.sleep(nanoseconds: 1_000_000_000)
             }
         }
@@ -235,6 +239,17 @@ struct WelcomeTour: View {
                     // swiftlint:disable:next line_length - localized literal, splitting would change its catalog key
                     Text("App Signing gives Crisp a signature of its own, made on this Mac, so macOS remembers the brightness keys' permission from one build to the next.")
                         .foregroundStyle(.secondary)
+                } else if keyAccess == .limited {
+                    // swiftlint:disable:next line_length - localized literal, splitting would change its catalog key
+                    Text("Crisp was added with Choose Apps, which cannot reach the keys. In System & App Protection Override, remove Crisp with −, then add it again with Override System Protections.")
+                        .foregroundStyle(.orange)
+                } else if !keysAllowed && splitPermissions {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("1. Click +, then choose Crisp under Recently Requested.")
+                        Text("2. Click Override System Protections, then OK on each row.")
+                        Text("Choose Apps does not work for the keys.")
+                    }
+                    .foregroundStyle(.secondary)
                 } else if !keysAllowed {
                     Text("Turn Crisp on in System Settings › Accessibility. Crisp notices by itself.")
                         .foregroundStyle(.secondary)
