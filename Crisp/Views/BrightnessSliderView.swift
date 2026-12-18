@@ -442,7 +442,11 @@ struct CombinedBrightnessView: View {
 
     private func targetBrightness(_ combined: Double, for display: DisplayInfo) -> Double {
         guard !display.isBuiltin else {
-            return combined / 100.0 * display.maxBrightness
+            return CombinedBrightnessMath.targetBrightness(
+                combined: combined,
+                maxBrightness: display.maxBrightness,
+                displayMaxNits: nil,
+                referenceMaxNits: nil)
         }
         if usesGammaCurve(display) {
             return CombinedBrightnessMath.forcedSoftwareTargetBrightness(
@@ -459,7 +463,7 @@ struct CombinedBrightnessView: View {
     }
 
     private func builtinLinearTarget(_ combined: Double, for display: DisplayInfo) -> Double? {
-        guard display.isBuiltin, display.maxBrightness <= 100.5,
+        guard display.isBuiltin,
               BrightnessService.supportsLinearBrightness,
               let referenceMaxNits,
               let builtinMaxNits = display.nominalMaxNits else { return nil }
