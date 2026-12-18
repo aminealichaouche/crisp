@@ -31,6 +31,13 @@ enum BrightnessBoostMath {
         return pow(currentEDR, t)
     }
 
+    /// What a boost of `factor` really adds at this headroom: nothing until macOS has ramped it.
+    /// overlayFactor's pending nudge is a request, not light; counted as light, the readout said
+    /// 672 nits over a 600-nit white for as long as the headroom stayed down (14" M6).
+    static func deliveredFactor(_ factor: Double, currentEDR: Double) -> Double {
+        currentEDR > hdrReadyThreshold ? factor : 1.0
+    }
+
     // ponytail: one fixed ceiling and gamma for all externals; make them
     // per-display (EDID maxFALL / measured gamma) if one constant fits some
     // panel badly.

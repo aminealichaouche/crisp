@@ -367,12 +367,17 @@ final class BrightnessBoostService {
                 BrightnessService.shared.releaseBuiltinBoostTable(for: displayID)
                 builtinTableScale[displayID] = 1
             }
-            // The overlay's own content above 1.0 asks for the headroom here.
-            EDROverlayManager.shared.setRequestingHeadroom(false, for: displayID)
-            EDROverlayManager.shared.setFactor(factor, for: displayID)
+            // The trigger asks for the headroom here too: the multiply overlay alone never did on
+            // a 14" M6 (headroom 1.00 for minutes at 120%), and until headroom is up the overlay
+            // only clips near-whites, so it waits at identity.
+            let boosting = factor > 1.001
+            if boosting { EDROverlayManager.shared.engage(for: displayID) }
+            EDROverlayManager.shared.setRequestingHeadroom(boosting, for: displayID)
+            let overlay = BrightnessBoostMath.deliveredFactor(factor, currentEDR: headroom)
+            EDROverlayManager.shared.setFactor(overlay, for: displayID)
             logChange("sync-\(displayID)", String(
                 format: "sync (%@): slider %.1f, headroom %.2f, factor %.3f",
-                methodDescription(for: displayID), brightness, headroom, factor))
+                methodDescription(for: displayID), brightness, headroom, overlay))
             return
         }
         // The order BrightIntosh uses: EDR headroom first, requested by content (the trigger, and
@@ -617,11 +622,13 @@ final class BrightnessBoostService {
     func luminanceFactor(for display: DisplayInfo, brightness: Double) -> Double {
         guard brightness > 100, display.maxBrightness > 100 else { return 1 }
         if display.isBuiltin {
-            return BrightnessBoostMath.overlayFactor(
+            let ceiling = builtinCeiling(for: display.displayID)
+            let factor = BrightnessBoostMath.overlayFactor(
                 brightness: brightness,
                 sliderMax: display.maxBrightness,
-                currentEDR: builtinCeiling(for: display.displayID),
+                currentEDR: ceiling,
                 potentialHeadroom: potentialHeadroom(for: display.displayID))
+            return BrightnessBoostMath.deliveredFactor(factor, currentEDR: ceiling)
         }
         let t = min(1.0, (brightness - 100) / (display.maxBrightness - 100))
         return pow(BrightnessBoostMath.externalBoostCeilingLuminance, t)
@@ -716,9 +723,9 @@ final class BrightnessBoostService {
     }
 
     @objc private func screenParametersChanged() {
-        if let builtin = DisplayManagerAccessor.shared.displays.first(where: \.isBuiltin) {
-            Self.boostLog.notice("screen parameters changed: built-in headroom \(String(format: "%.2f", self.currentHeadroom(for: builtin.displayID)), privacy: .public)")
-        }
+        // macOS posts this for every step of a headroom ramp, over 100 a second: one line once it
+        // settles (below), or the ramps push everything else out of Copy Debug Info.
+        screenChangesSinceSettled += 1
         // DisplayIDs can be reassigned across a reconfiguration; drop the
         // capability cache before anything re-reads it.
         hdrSupportCache.removeAll()
@@ -729,8 +736,19 @@ final class BrightnessBoostService {
         reapplyAfterReconfigTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: 1_000_000_000)
             guard !Task.isCancelled else { return }
+            self.logScreenChangesSettled()
             self.reapplyAll()
         }
+    }
+
+    private var screenChangesSinceSettled = 0
+
+    private func logScreenChangesSettled() {
+        let count = screenChangesSinceSettled
+        screenChangesSinceSettled = 0
+        guard let builtin = DisplayManagerAccessor.shared.displays.first(where: \.isBuiltin) else { return }
+        let headroom = String(format: "%.2f", currentHeadroom(for: builtin.displayID))
+        Self.boostLog.notice("screen parameters settled after \(count, privacy: .public) changes: built-in headroom \(headroom, privacy: .public)")
     }
 
     // MARK: - HDR toggle (explicit, per-display)
